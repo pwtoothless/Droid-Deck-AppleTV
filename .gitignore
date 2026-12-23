@@ -1,0 +1,35 @@
+# Large upstream checkouts and compiled tvOS binary artifacts
+.build-upstream/
+Vendor/
+
+# Xcode & Apple build outputs
+DerivedData/
+build/
+.build/
+*.xcresult
+*.ipa
+*.dSYM
+*.dSYM.zip
+*.hmap
+*.LinkFileList
+
+# Xcode user-specific workspace state
+xcuserdata/
+*.xcuserstate
+*.xccheckout
+*.moved-aside
+project.xcworkspace/xcuserdata/
+
+# Compiled object & archive artifacts
+*.o
+*.a
+*.dylib
+*.d
+*.dia
+
+# macOS & editor files
+.DS_Store
+.AppleDouble
+.LSOverride
+*.swp
+*~
