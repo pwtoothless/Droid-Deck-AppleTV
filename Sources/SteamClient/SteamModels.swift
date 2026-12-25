@@ -73,6 +73,8 @@ public struct SteamGame: Identifiable, Codable, Equatable, Sendable {
     public var name: String
     public var installDir: String
     public var isInstalled: Bool
+    public var isAvailableOnHost: Bool
+    public var remoteHostSource: String?
     public var executableRelativePath: String?
     public var detectedAPI: DetectedGraphicsAPI
     public var backendOverride: GraphicsBackendChoice
@@ -82,6 +84,10 @@ public struct SteamGame: Identifiable, Codable, Equatable, Sendable {
     public var buildID: String?
 
     public var id: UInt32 { appID }
+
+    public var isPlayable: Bool {
+        isInstalled || isAvailableOnHost
+    }
 
     public var headerImageURL: URL? {
         URL(string: "https://cdn.cloudflare.steamstatic.com/steam/apps/\(appID)/header.jpg")
@@ -103,6 +109,8 @@ public struct SteamGame: Identifiable, Codable, Equatable, Sendable {
         name: String,
         installDir: String,
         isInstalled: Bool = false,
+        isAvailableOnHost: Bool = false,
+        remoteHostSource: String? = nil,
         executableRelativePath: String? = nil,
         detectedAPI: DetectedGraphicsAPI = .unknown,
         backendOverride: GraphicsBackendChoice = .auto,
@@ -115,6 +123,8 @@ public struct SteamGame: Identifiable, Codable, Equatable, Sendable {
         self.name = name
         self.installDir = installDir
         self.isInstalled = isInstalled
+        self.isAvailableOnHost = isAvailableOnHost
+        self.remoteHostSource = remoteHostSource
         self.executableRelativePath = executableRelativePath
         self.detectedAPI = detectedAPI
         self.backendOverride = backendOverride
@@ -123,6 +133,146 @@ public struct SteamGame: Identifiable, Codable, Equatable, Sendable {
         self.lastPlayed = lastPlayed
         self.buildID = buildID
     }
+}
+
+// MARK: - LAN Connector Models
+
+public struct ConnectorHost: Identifiable, Codable, Equatable, Sendable {
+    public let hostName: String
+    public let platform: String
+    public let ipAddress: String
+    public let httpPort: Int
+    public let gameCount: Int
+
+    public var id: String { "\(ipAddress):\(httpPort)" }
+    public var baseURL: URL? { URL(string: "http://\(ipAddress):\(httpPort)") }
+
+    public init(hostName: String, platform: String, ipAddress: String, httpPort: Int, gameCount: Int = 0) {
+        self.hostName = hostName
+        self.platform = platform
+        self.ipAddress = ipAddress
+        self.httpPort = httpPort
+        self.gameCount = gameCount
+    }
+}
+
+public struct ConnectorHealth: Codable, Equatable, Sendable {
+    public let service: String
+    public let version: String
+    public let hostName: String
+    public let platform: String
+    public let httpPort: Int
+    public let lanIP: String
+    public let libraryDir: String
+    public let steamLibraryCount: Int
+    public let gameCount: Int
+}
+
+public struct ConnectorRemoteGame: Codable, Equatable, Sendable {
+    public let appID: UInt32
+    public let name: String
+    public let installDir: String
+    public let executableRelativePath: String?
+    public let buildID: String?
+    public let totalBytes: UInt64
+    public let fileCount: Int
+    public let source: String
+    public let detectedAPI: String
+    public let isDotNetCLR: Bool
+
+    public func toSteamGame() -> SteamGame {
+        let api: DetectedGraphicsAPI
+        switch detectedAPI {
+        case "vulkan": api = .vulkan
+        case "openGL": api = .openGL
+        case "directX9WithWineD3D": api = .directX9WithWineD3D
+        case "directXUnsupported": api = .directXUnsupported
+        default: api = (appID == TerrariaTarget.appID) ? .openGL : .unknown
+        }
+        return SteamGame(
+            appID: appID,
+            name: name,
+            installDir: installDir,
+            isInstalled: false,
+            isAvailableOnHost: true,
+            remoteHostSource: source,
+            executableRelativePath: executableRelativePath,
+            detectedAPI: api,
+            backendOverride: api.resolvedBackend,
+            isDotNetCLR: isDotNetCLR || (appID == TerrariaTarget.appID),
+            estimatedRamMB: appID == TerrariaTarget.appID ? 920 : 1200,
+            buildID: buildID
+        )
+    }
+}
+
+public struct ConnectorGamesResponse: Codable, Sendable {
+    public let games: [ConnectorRemoteGame]
+}
+
+public struct ConnectorManifestFile: Codable, Equatable, Sendable {
+    public let path: String
+    public let size: UInt64
+    public let mtime: Int64
+}
+
+public struct ConnectorManifestResponse: Codable, Equatable, Sendable {
+    public let game: ConnectorRemoteGame
+    public let files: [ConnectorManifestFile]
+    public let saves: [ConnectorManifestFile]
+}
+
+public struct ConnectorDepotInstallSpec: Codable, Equatable, Sendable {
+    public let depotID: UInt32
+    public let manifestID: UInt64
+    public let manifestRequestCode: UInt64
+    public let depotKeyBase64: String
+
+    public init(depotID: UInt32, manifestID: UInt64, manifestRequestCode: UInt64, depotKeyBase64: String) {
+        self.depotID = depotID
+        self.manifestID = manifestID
+        self.manifestRequestCode = manifestRequestCode
+        self.depotKeyBase64 = depotKeyBase64
+    }
+}
+
+public struct ConnectorInstallRequest: Codable, Equatable, Sendable {
+    public let appID: UInt32
+    public let name: String
+    public let installDir: String
+    public let executable: String?
+    public let buildID: String
+    public let cdnServers: [String]
+    public let depots: [ConnectorDepotInstallSpec]
+
+    public init(
+        appID: UInt32,
+        name: String,
+        installDir: String,
+        executable: String?,
+        buildID: String,
+        cdnServers: [String],
+        depots: [ConnectorDepotInstallSpec]
+    ) {
+        self.appID = appID
+        self.name = name
+        self.installDir = installDir
+        self.executable = executable
+        self.buildID = buildID
+        self.cdnServers = cdnServers
+        self.depots = depots
+    }
+}
+
+public struct ConnectorJobStatus: Codable, Equatable, Sendable {
+    public let appID: UInt32
+    public let name: String
+    public let phase: String
+    public let state: String
+    public let downloadedBytes: UInt64
+    public let totalBytes: UInt64
+    public let isComplete: Bool
+    public let errorMessage: String?
 }
 
 public struct DepotDownloadState: Equatable, Sendable {

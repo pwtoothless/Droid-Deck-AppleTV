@@ -45,15 +45,54 @@ public struct SteamContentManifest: Sendable {
     public var metadata: DepotManifestMetadata
     public var files: [DepotFileEntry]
 
-    public static func parseDownloaded(_ downloaded: Data, depotKey: Data?) -> SteamContentManifest? {
-        let raw = unwrapZipIfNeeded(downloaded) ?? downloaded
-        guard var manifest = parseRaw(raw) else { return nil }
+    public enum ParseFailure: LocalizedError {
+        case zipFailed(byteCount: Int, headerHex: String)
+        case invalidSections(byteCount: Int, headerHex: String)
+        case filenameDecryptFailed(fileCount: Int, keyBytes: Int, sample: String)
+
+        public var errorDescription: String? {
+            switch self {
+            case .zipFailed(let n, let h):
+                return "Manifest unzip failed (\(n) B, head=\(h))"
+            case .invalidSections(let n, let h):
+                return "Manifest sections invalid (\(n) B, head=\(h))"
+            case .filenameDecryptFailed(let count, let keyLen, let sample):
+                return "Filename decrypt failed (files=\(count), keyLen=\(keyLen), sample=\(sample.prefix(24)))"
+            }
+        }
+    }
+
+    public static func parseDownloadedOrThrow(_ downloaded: Data, depotKey: Data?) throws -> SteamContentManifest {
+        let headHex = downloaded.prefix(8).map { String(format: "%02x", $0) }.joined()
+        let raw: Data
+        if downloaded.count >= 4,
+           downloaded[0] == 0x50, downloaded[1] == 0x4B, downloaded[2] == 0x03, downloaded[3] == 0x04 {
+            guard let unzipped = unwrapZipIfNeeded(downloaded) else {
+                throw ParseFailure.zipFailed(byteCount: downloaded.count, headerHex: headHex)
+            }
+            raw = unzipped
+        } else {
+            raw = downloaded
+        }
+        guard var manifest = parseRaw(raw) else {
+            let rawHead = raw.prefix(8).map { String(format: "%02x", $0) }.joined()
+            throw ParseFailure.invalidSections(byteCount: raw.count, headerHex: rawHead)
+        }
         if manifest.metadata.filenamesEncrypted {
             guard let depotKey, manifest.decryptFilenames(depotKey: depotKey) else {
-                return nil
+                let sample = manifest.files.first?.filename ?? ""
+                throw ParseFailure.filenameDecryptFailed(
+                    fileCount: manifest.files.count,
+                    keyBytes: depotKey?.count ?? 0,
+                    sample: sample
+                )
             }
         }
         return manifest
+    }
+
+    public static func parseDownloaded(_ downloaded: Data, depotKey: Data?) -> SteamContentManifest? {
+        try? parseDownloadedOrThrow(downloaded, depotKey: depotKey)
     }
 
     public static func parseRaw(_ raw: Data) -> SteamContentManifest? {
@@ -188,7 +227,7 @@ public struct SteamContentManifest: Sendable {
 
     private func decryptFilename(_ base64Value: String, depotKey: Data) -> String? {
         let cleaned = base64Value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let blob = Data(base64Encoded: cleaned),
+        guard let blob = Data(base64Encoded: cleaned, options: .ignoreUnknownCharacters),
               let plain = try? SteamCDNDownloader.decryptDepotChunk(blob, depotKey: depotKey) else {
             return nil
         }
@@ -207,7 +246,6 @@ public struct SteamContentManifest: Sendable {
         }
         let method = readUInt16LE(data, offset: 8)
         let compressedSize = Int(readUInt32LE(data, offset: 18))
-        let uncompressedSize = Int(readUInt32LE(data, offset: 22))
         let nameLen = Int(readUInt16LE(data, offset: 26))
         let extraLen = Int(readUInt16LE(data, offset: 28))
         let dataStart = 30 + nameLen + extraLen
@@ -222,23 +260,58 @@ public struct SteamContentManifest: Sendable {
         }
         guard method == 8 else { return nil }  // Deflate
 
-        let outCap = max(uncompressedSize, payload.count * 8, 65_536)
-        var out = Data(count: outCap)
-        let decoded = out.withUnsafeMutableBytes { dstPtr in
-            payload.withUnsafeBytes { srcPtr in
-                compression_decode_buffer(
-                    dstPtr.bindMemory(to: UInt8.self).baseAddress!,
-                    outCap,
-                    srcPtr.bindMemory(to: UInt8.self).baseAddress!,
-                    payload.count,
-                    nil,
-                    COMPRESSION_ZLIB
-                )
+        let dstDummy = UnsafeMutablePointer<UInt8>.allocate(capacity: 1)
+        let srcDummy = UnsafeMutablePointer<UInt8>.allocate(capacity: 1)
+        defer {
+            dstDummy.deallocate()
+            srcDummy.deallocate()
+        }
+        var stream = compression_stream(
+            dst_ptr: dstDummy,
+            dst_size: 0,
+            src_ptr: srcDummy,
+            src_size: 0,
+            state: nil
+        )
+        guard compression_stream_init(&stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK else {
+            return nil
+        }
+        defer { compression_stream_destroy(&stream) }
+
+        var out = Data()
+        let chunkCap = 65_536
+        var outChunk = Data(count: chunkCap)
+
+        let ok: Bool = payload.withUnsafeBytes { srcRaw in
+            guard let srcBase = srcRaw.bindMemory(to: UInt8.self).baseAddress else { return false }
+            stream.src_ptr = srcBase
+            stream.src_size = payload.count
+
+            while true {
+                let status: compression_status = outChunk.withUnsafeMutableBytes { dstRaw in
+                    let dstBase = dstRaw.bindMemory(to: UInt8.self).baseAddress!
+                    stream.dst_ptr = dstBase
+                    stream.dst_size = chunkCap
+                    let flag = stream.src_size > 0 ? Int32(0) : Int32(COMPRESSION_STREAM_FINALIZE.rawValue)
+                    let st = compression_stream_process(&stream, flag)
+                    let produced = chunkCap - stream.dst_size
+                    if produced > 0 {
+                        out.append(dstBase, count: produced)
+                    }
+                    return st
+                }
+                if status == COMPRESSION_STATUS_END {
+                    return true
+                }
+                if status == COMPRESSION_STATUS_ERROR {
+                    return !out.isEmpty
+                }
+                if stream.src_size == 0 && stream.dst_size == chunkCap {
+                    return !out.isEmpty
+                }
             }
         }
-        guard decoded > 0 else { return nil }
-        out.count = decoded
-        return out
+        return ok && !out.isEmpty ? out : nil
     }
 
     private static func readUInt16LE(_ data: Data, offset: Int) -> UInt16 {

@@ -19,17 +19,19 @@ struct DDMetalSurfaceView: UIViewRepresentable {
         view.backgroundColor = .black
         DispatchQueue.main.async {
             if let layer = view.metalLayer {
-                let backend = vm.bridgeSelection(for: game.effectiveBackend)
-                try? vm.runtimeBridge.renderTestFrame(
-                    withBackend: backend,
-                    layer: layer,
-                    width: 1920,
-                    height: 1080,
-                    red: backend == .openGLAngle ? 0.06 : 0.12,
-                    green: backend == .openGLAngle ? 0.18 : 0.10,
-                    blue: backend == .openGLAngle ? 0.14 : 0.22
-                )
-                vm.runSyntheticKernelBenchmark(backend: game.effectiveBackend, layer: layer)
+                if !game.isPlayable {
+                    let backend = vm.bridgeSelection(for: game.effectiveBackend)
+                    try? vm.runtimeBridge.renderTestFrame(
+                        withBackend: backend,
+                        layer: layer,
+                        width: 1920,
+                        height: 1080,
+                        red: backend == .openGLAngle ? 0.06 : 0.12,
+                        green: backend == .openGLAngle ? 0.18 : 0.10,
+                        blue: backend == .openGLAngle ? 0.14 : 0.22
+                    )
+                }
+                vm.runGameOrKernel(for: game, layer: layer)
             }
         }
         return view
@@ -62,9 +64,23 @@ struct GameSessionView: View {
                     .font(.caption)
                     .foregroundStyle(DDTheme.textSecondary)
 
-                Text(vm.lastLaunchLog)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(DDTheme.textPrimary)
+                if let progress = vm.downloadProgress, progress.appID == game.appID, !progress.isComplete, progress.totalBytes > 0 {
+                    ProgressView(value: progress.fractionCompleted)
+                        .tint(DDTheme.accent)
+                }
+
+                if let launchErr = vm.launchErrorMessage {
+                    Text(launchErr)
+                        .font(.callout.bold())
+                        .foregroundStyle(DDTheme.vulkanTint)
+                        .padding(14)
+                        .background(DDTheme.vulkanTint.opacity(0.14))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                } else {
+                    Text(vm.lastLaunchLog)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(DDTheme.textPrimary)
+                }
 
                 HStack(spacing: 16) {
                     Button("Exit Session & Unload Backend") {
@@ -136,11 +152,23 @@ struct RuntimeLabView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(DDTheme.accent)
+
+                Button(vm.transferServerURL == nil ? "Start Wi-Fi File Drop" : "Stop Wi-Fi File Drop") {
+                    vm.toggleTransferServer()
+                }
+                .buttonStyle(.bordered)
             }
 
             VStack(alignment: .leading, spacing: 10) {
                 Text("Active Backend: \(String(describing: vm.activeBackend.rawValue))")
                 Text("Process Footprint: \(String(format: "%.1f", vm.residentMemoryMB)) MB")
+                if let url = vm.transferServerURL {
+                    Text("Wi-Fi Upload URL: \(url)/upload?game=Terraria&path=<relpath>")
+                        .foregroundStyle(DDTheme.openGLTint)
+                }
+                if !vm.lastTransferEvent.isEmpty {
+                    Text("Last Transfer: \(vm.lastTransferEvent)")
+                }
                 Text("Last Execution: \(vm.lastLaunchLog)")
                     .font(.callout.monospaced())
             }

@@ -1,5 +1,7 @@
 #import "DDRuntimeBridge.h"
 #include "dd_graphics_loader.h"
+#include "dd_mono_host.h"
+#include "dd_steam_chunk.h"
 #include "dd_wine.h"
 
 #import <mach/mach.h>
@@ -52,6 +54,50 @@ static DDGraphicsBackendSelection from_c_backend(DDGraphicsBackendKind kind) {
     }
 }
 
+static NSString *dd_default_bcl_dir(void) {
+    NSString *res = NSBundle.mainBundle.resourcePath;
+    if (res.length == 0) return @"";
+    NSFileManager *fm = NSFileManager.defaultManager;
+    for (NSString *sub in @[@"MonoBCL/bcl", @"bcl", @"MonoBCL"]) {
+        NSString *candidate = [res stringByAppendingPathComponent:sub];
+        if ([fm fileExistsAtPath:[candidate stringByAppendingPathComponent:@"System.Private.CoreLib.dll"]]) {
+            return candidate;
+        }
+    }
+    return [res stringByAppendingPathComponent:@"MonoBCL/bcl"];
+}
+
+static bool dd_wine_dotnet_callback(
+    const char *assembly_path,
+    void *ca_metal_layer,
+    uint32_t width,
+    uint32_t height,
+    int32_t *out_exit_code,
+    char *out_status,
+    size_t status_cap,
+    void *user_ctx
+) {
+    (void)user_ctx;
+    NSString *bcl = dd_default_bcl_dir();
+    DDGraphicsBackendKind activeBackend = dd_graphics_active_backend();
+    if (activeBackend == DD_GFX_BACKEND_NONE) {
+        activeBackend = DD_GFX_BACKEND_OPENGL_ANGLE;
+    }
+    DDMonoRunResult res = dd_mono_run_assembly(
+        assembly_path,
+        bcl.UTF8String,
+        activeBackend,
+        ca_metal_layer,
+        width,
+        height
+    );
+    if (out_exit_code) *out_exit_code = res.exit_code;
+    if (out_status && status_cap > 0) {
+        snprintf(out_status, status_cap, "%s", res.status_message);
+    }
+    return res.ok;
+}
+
 - (instancetype)initWithSandboxRoot:(NSString *)sandboxRoot {
     self = [super init];
     if (self) {
@@ -60,6 +106,9 @@ static DDGraphicsBackendSelection from_c_backend(DDGraphicsBackendKind kind) {
             dd_graphics_set_search_dir(frameworksDir.UTF8String);
         }
         _host = dd_wine_host_create(sandboxRoot.UTF8String);
+        if (_host) {
+            dd_wine_host_set_dotnet_handler(_host, dd_wine_dotnet_callback, NULL);
+        }
     }
     return self;
 }
@@ -173,6 +222,87 @@ static DDGraphicsBackendSelection from_c_backend(DDGraphicsBackendKind kind) {
         maxInstructions
     );
     return [[DDLaunchOutcome alloc] initWithResult:res];
+}
+
+- (DDLaunchOutcome *)launchDotNetAssemblyAtPath:(NSString *)assemblyPath
+                                   bclDirectory:(nullable NSString *)bclDirectory
+                                        backend:(DDGraphicsBackendSelection)backend
+                                          layer:(nullable CAMetalLayer *)layer
+                                          width:(uint32_t)width
+                                         height:(uint32_t)height {
+    NSString *bcl = bclDirectory;
+    if (bcl.length == 0) {
+        bcl = dd_default_bcl_dir();
+    }
+    DDMonoRunResult monoRes = dd_mono_run_assembly(
+        assemblyPath.UTF8String,
+        bcl.UTF8String,
+        to_c_backend(backend),
+        (__bridge void *)layer,
+        width,
+        height
+    );
+    DDWineLaunchResult res{};
+    res.ok = monoRes.ok;
+    res.exit_code = monoRes.exit_code;
+    res.is_dotnet_assembly = true;
+    res.guest_memory_bytes = [DDRuntimeBridge processResidentMemoryBytes];
+    snprintf(res.graphics_backend_name, sizeof(res.graphics_backend_name), "%s",
+             backend == DDGraphicsBackendSelectionVulkanMoltenVK ? "MoltenVK (Vulkan -> Metal)" : "GL4ES + MetalANGLE (Metal)");
+    snprintf(res.status_message, sizeof(res.status_message), "%s", monoRes.status_message);
+    return [[DDLaunchOutcome alloc] initWithResult:res];
+}
+
+- (BOOL)runMonoSelfTest:(NSError **)error {
+    NSString *bcl = dd_default_bcl_dir();
+    char status[512] = {0};
+    BOOL ok = dd_mono_selftest(bcl.UTF8String, status, sizeof(status));
+    if (!ok && error) {
+        NSString *msg = [NSString stringWithUTF8String:status] ?: @"Mono self-test failed";
+        *error = [NSError errorWithDomain:@"DDMonoHost" code:1 userInfo:@{NSLocalizedDescriptionKey: msg}];
+    }
+    return ok;
+}
+
++ (nullable NSData *)decompressSteamChunk:(NSData *)decryptedData
+                             expectedSize:(uint32_t)expectedSize
+                          expectedAdler32:(uint32_t)expectedAdler32
+                                    error:(NSError **)error {
+    NSMutableData *out = [NSMutableData dataWithLength:expectedSize];
+    size_t written = 0;
+    char errBuf[256] = {0};
+    BOOL ok = dd_steam_decompress_chunk(
+        (const uint8_t *)decryptedData.bytes,
+        (size_t)decryptedData.length,
+        expectedSize,
+        (uint8_t *)out.mutableBytes,
+        (size_t)out.length,
+        &written,
+        errBuf,
+        sizeof(errBuf)
+    );
+    if (!ok || written != expectedSize) {
+        if (error) {
+            NSString *msg = [NSString stringWithUTF8String:errBuf] ?: @"Decompression failed";
+            *error = [NSError errorWithDomain:@"DDSteamChunk" code:1 userInfo:@{NSLocalizedDescriptionKey: msg}];
+        }
+        return nil;
+    }
+    if (expectedAdler32 != 0) {
+        uint32_t actual = dd_steam_adler32((const uint8_t *)out.bytes, written);
+        if (actual != expectedAdler32) {
+            if (error) {
+                *error = [NSError errorWithDomain:@"DDSteamChunk" code:2 userInfo:@{NSLocalizedDescriptionKey: @"Steam Adler32 checksum mismatch"}];
+            }
+            return nil;
+        }
+    }
+    out.length = written;
+    return out;
+}
+
++ (uint32_t)steamAdler32:(NSData *)data {
+    return dd_steam_adler32((const uint8_t *)data.bytes, (size_t)data.length);
 }
 
 + (uint64_t)processResidentMemoryBytes {

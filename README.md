@@ -36,6 +36,7 @@ Because tvOS forbids unsigned JIT code execution (`MAP_JIT` / `PROT_EXEC`) and c
 | `Runtime/DDWineDarwin/` | In-process PE loader, collapsed `wineserver`, and Win32 thunks |
 | `Runtime/DDGraphicsLoader/` | Dynamic `dlopen`/`dlclose` backend switcher |
 | `Frameworks/` | `DDOpenGLBackend` and `DDVulkanBackend` embedded tvOS frameworks |
+| `Connector/` | Cross-platform (Windows/Linux/macOS) LAN storage, Steam library bridge, & SteamPipe downloader |
 | `Tests/` | `DroidDeckTVTests` (XCTest) and `HostRunner` macOS verification tests |
 | `Scripts/` | Xcode project generator, host test runner, and upstream tvOS build script |
 | `Config/` | App, framework, and test bundle `Info.plist` files |

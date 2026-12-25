@@ -1,752 +1,153 @@
 // !$*UTF8*$!
 {
 	archiveVersion = 1;
-	classes = {
-	};
+	classes = {};
 	objectVersion = 56;
 	objects = {
-
 /* Begin PBXBuildFile section */
-		08E32AFDCC6DAF12A2FB4B4E /* Frameworks/DDOpenGLBackend/DDOpenGLBackend.mm in Sources */ = {isa = PBXBuildFile; fileRef = FEC5483CB6145EF469A497DF /* Frameworks/DDOpenGLBackend/DDOpenGLBackend.mm */; };
-		1054BB62FDEEF705D433CE1A /* Sources/UI/LibraryHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AC27267BF2CEF21E0F7526B /* Sources/UI/LibraryHomeView.swift */; };
-		1F769C1E286C70EA5AF514DC /* Runtime/DDFEXInterpreter/src/fex_interpreter.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E35F0908C1A6DEAB26899633 /* Runtime/DDFEXInterpreter/src/fex_interpreter.cpp */; };
-		26F8482956499F65B2B0D499 /* libDDRuntimeCore.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 682FC620514E6E562681535A /* libDDRuntimeCore.a */; };
-		388F1AFF9790429D3FEE5AE8 /* Sources/SteamClient/SteamCMClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA8EF1119B44A7AB36E368A9 /* Sources/SteamClient/SteamCMClient.swift */; };
-		43ED91AD9FD190BCC8E15A57 /* Sources/UI/GameDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F2F2BFBF883B29C6AA9B223 /* Sources/UI/GameDetailView.swift */; };
-		57B05B06BE58146092BDC30A /* Sources/SteamClient/PEInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3685604F4A76E09DCB9B5760 /* Sources/SteamClient/PEInspector.swift */; };
-		66E5739A02B987CBA088267B /* Sources/SteamClient/SteamAuthService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1533BB3F5BD4A291971F7D34 /* Sources/SteamClient/SteamAuthService.swift */; };
-		6C340AC43208CD52D23395D0 /* Sources/SteamClient/VDFParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA07878B8920616B2B3D210F /* Sources/SteamClient/VDFParser.swift */; };
-		717CB4F8AB432A47F500D6C9 /* Sources/UI/QRSignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE4672EF9914E5CFF888F0D6 /* Sources/UI/QRSignInView.swift */; };
-		786BC769AFAF11A066168C38 /* Runtime/DDGraphicsLoader/dd_graphics_loader.c in Sources */ = {isa = PBXBuildFile; fileRef = F5024921744789876524C3D0 /* Runtime/DDGraphicsLoader/dd_graphics_loader.c */; };
-		7C681D3E801C1E788734EE9B /* DDOpenGLBackend.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 9E0A2962F0275B0EB4F23BA6 /* DDOpenGLBackend.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
-		80B21CB79F765DEC3E59B71C /* Sources/SteamClient/SteamModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1404DEBD69BBA6BC1FC223A4 /* Sources/SteamClient/SteamModels.swift */; };
-		820D79C75767A90E0F7DBEF1 /* Frameworks/DDVulkanBackend/DDVulkanBackend.mm in Sources */ = {isa = PBXBuildFile; fileRef = 68E7F410DF017DED93E2643D /* Frameworks/DDVulkanBackend/DDVulkanBackend.mm */; };
-		87890C82ABB78E933F4D4142 /* Runtime/DDWineDarwin/src/win32_thunks.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CDC99A08059657FA8D545934 /* Runtime/DDWineDarwin/src/win32_thunks.cpp */; };
-		92C566C57AC98763263B5CFA /* Runtime/DDFEXInterpreter/src/fex_memory.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5054119A84F28294AFC33359 /* Runtime/DDFEXInterpreter/src/fex_memory.cpp */; };
-		A1D512B79CEBDA11E86FFCA0 /* Tests/DroidDeckTVTests/RuntimeAndSteamTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E54BB0B5F11E42B977671E5B /* Tests/DroidDeckTVTests/RuntimeAndSteamTests.swift */; };
-		A7EA5CBFB28DC15DA77EE588 /* Runtime/DDWineDarwin/src/wine_server.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BB109AF56CB7BD07DB9F0A2B /* Runtime/DDWineDarwin/src/wine_server.cpp */; };
-		A9C44DF738C3C395517530B6 /* DDVulkanBackend.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 7C001EA29E872438F2CC939F /* DDVulkanBackend.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
-		AF7BEF39B59686AEEAC14E78 /* Runtime/DDWineDarwin/src/pe_loader.cpp in Sources */ = {isa = PBXBuildFile; fileRef = EDC4D9EA4F9371E8EE803A4E /* Runtime/DDWineDarwin/src/pe_loader.cpp */; };
-		B0180EDFFF5ACCB3B9E95224 /* Sources/SteamClient/SteamCDNDownloader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97EECCA0CED8E1DC97392BE7 /* Sources/SteamClient/SteamCDNDownloader.swift */; };
-		C4A3F55EEC3517299A9E55CB /* Sources/App/AppViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AED7C85CD7A0C507D00C1870 /* Sources/App/AppViewModel.swift */; };
-		CC628E66CC08ABFE8647CC9C /* Sources/Bridge/DDRuntimeBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = 0B0B4E08DC078E761FA42D39 /* Sources/Bridge/DDRuntimeBridge.mm */; };
-		DCB17E985336B7B5144C9BC7 /* Sources/SteamClient/ProtoWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = 150E1EB0D8D39CE614D63061 /* Sources/SteamClient/ProtoWire.swift */; };
-		DF1753FAA0CA9D994F5A9ACB /* Sources/App/DroidDeckTVApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DFCF27A91AE9868A453C014 /* Sources/App/DroidDeckTVApp.swift */; };
-		F361B5A6FA4F258752F8CF54 /* Sources/UI/Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD6CC1C88702EAAA483BCEDA /* Sources/UI/Theme.swift */; };
-		F3752B509517EF1ACE819D26 /* libDDRuntimeCore.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 682FC620514E6E562681535A /* libDDRuntimeCore.a */; };
-		F61BE41D11FF25A5D3458418 /* Sources/UI/GameSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83CC91914165E68C417B4C19 /* Sources/UI/GameSessionView.swift */; };
+		1F769C1E286C70EA5AF514DC = {isa = PBXBuildFile; fileRef = E35F0908C1A6DEAB26899633; };
+		92C566C57AC98763263B5CFA = {isa = PBXBuildFile; fileRef = 5054119A84F28294AFC33359; };
+		786BC769AFAF11A066168C38 = {isa = PBXBuildFile; fileRef = F5024921744789876524C3D0; };
+		D4988A025ED037E2B2D3C7A6 = {isa = PBXBuildFile; fileRef = 17140986132EDFF16D0F3E2D; };
+		AF7BEF39B59686AEEAC14E78 = {isa = PBXBuildFile; fileRef = EDC4D9EA4F9371E8EE803A4E; };
+		4C34C8859CCDD85365E18E6B = {isa = PBXBuildFile; fileRef = 4278F4CAAC6EDA3084F25818; };
+		87890C82ABB78E933F4D4142 = {isa = PBXBuildFile; fileRef = CDC99A08059657FA8D545934; };
+		A7EA5CBFB28DC15DA77EE588 = {isa = PBXBuildFile; fileRef = BB109AF56CB7BD07DB9F0A2B; };
+		08E32AFDCC6DAF12A2FB4B4E = {isa = PBXBuildFile; fileRef = FEC5483CB6145EF469A497DF; };
+		820D79C75767A90E0F7DBEF1 = {isa = PBXBuildFile; fileRef = 68E7F410DF017DED93E2643D; };
+		C4A3F55EEC3517299A9E55CB = {isa = PBXBuildFile; fileRef = AED7C85CD7A0C507D00C1870; };
+		DF1753FAA0CA9D994F5A9ACB = {isa = PBXBuildFile; fileRef = 3DFCF27A91AE9868A453C014; };
+		08BA3E38E5647E1AD062B04F = {isa = PBXBuildFile; fileRef = AEAF59559F0C96CDBBC40111; };
+		E1DA75B609289FA630BB45B0 = {isa = PBXBuildFile; fileRef = 5F40B7A571B2E00E0D7F7687; };
+		57B05B06BE58146092BDC30A = {isa = PBXBuildFile; fileRef = 3685604F4A76E09DCB9B5760; };
+		DCB17E985336B7B5144C9BC7 = {isa = PBXBuildFile; fileRef = 150E1EB0D8D39CE614D63061; };
+		66E5739A02B987CBA088267B = {isa = PBXBuildFile; fileRef = 1533BB3F5BD4A291971F7D34; };
+		B0180EDFFF5ACCB3B9E95224 = {isa = PBXBuildFile; fileRef = 97EECCA0CED8E1DC97392BE7; };
+		388F1AFF9790429D3FEE5AE8 = {isa = PBXBuildFile; fileRef = AA8EF1119B44A7AB36E368A9; };
+		AFF785143CA6A8F2D9CF0194 = {isa = PBXBuildFile; fileRef = 673B96E2D9FC0F885B7B2D12; };
+		80B21CB79F765DEC3E59B71C = {isa = PBXBuildFile; fileRef = 1404DEBD69BBA6BC1FC223A4; };
+		6C340AC43208CD52D23395D0 = {isa = PBXBuildFile; fileRef = AA07878B8920616B2B3D210F; };
+		43ED91AD9FD190BCC8E15A57 = {isa = PBXBuildFile; fileRef = 3F2F2BFBF883B29C6AA9B223; };
+		F61BE41D11FF25A5D3458418 = {isa = PBXBuildFile; fileRef = 83CC91914165E68C417B4C19; };
+		611FC31ED4428C89B5327746 = {isa = PBXBuildFile; fileRef = A555BAE9E3DDF208A9C50771; };
+		1054BB62FDEEF705D433CE1A = {isa = PBXBuildFile; fileRef = 0AC27267BF2CEF21E0F7526B; };
+		717CB4F8AB432A47F500D6C9 = {isa = PBXBuildFile; fileRef = EE4672EF9914E5CFF888F0D6; };
+		F361B5A6FA4F258752F8CF54 = {isa = PBXBuildFile; fileRef = CD6CC1C88702EAAA483BCEDA; };
+		CC628E66CC08ABFE8647CC9C = {isa = PBXBuildFile; fileRef = 0B0B4E08DC078E761FA42D39; };
+		A1D512B79CEBDA11E86FFCA0 = {isa = PBXBuildFile; fileRef = E54BB0B5F11E42B977671E5B; };
+		26F8482956499F65B2B0D499 = {isa = PBXBuildFile; fileRef = 682FC620514E6E562681535A; };
+		7C681D3E801C1E788734EE9B = {isa = PBXBuildFile; fileRef = 9E0A2962F0275B0EB4F23BA6; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy); }; };
+		A9C44DF738C3C395517530B6 = {isa = PBXBuildFile; fileRef = 7C001EA29E872438F2CC939F; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy); }; };
+		06C59167E11A7E6B79660330 = {isa = PBXBuildFile; fileRef = 88DC34925B19C58843DAAFEF; };
+		F3752B509517EF1ACE819D26 = {isa = PBXBuildFile; fileRef = 682FC620514E6E562681535A; };
 /* End PBXBuildFile section */
-
 /* Begin PBXContainerItemProxy section */
-		331AEA45EF315E804E6454A0 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 38AED26F116D5941495CB743;
-			remoteInfo = DDVulkanBackend;
-		};
-		33CB1FAF06C569F7AA64C55E /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = B04E7317C002E39BAECABA3F;
-			remoteInfo = DroidDeckTV;
-		};
-		8BF339AC94FC5A68FB86C1A7 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 68DE2D878EB60C0A3B3DD3E4;
-			remoteInfo = DDOpenGLBackend;
-		};
-		B79283816B0D2198DB8EB3CD /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = B669129133DB3FFFEE11528F;
-			remoteInfo = DDRuntimeCore;
-		};
+		B79283816B0D2198DB8EB3CD = {isa = PBXContainerItemProxy; containerPortal = 98F54143AB4E86B28C3AFEE0; proxyType = 1; remoteGlobalIDString = B669129133DB3FFFEE11528F; remoteInfo = DDRuntimeCore; };
+		8BF339AC94FC5A68FB86C1A7 = {isa = PBXContainerItemProxy; containerPortal = 98F54143AB4E86B28C3AFEE0; proxyType = 1; remoteGlobalIDString = 68DE2D878EB60C0A3B3DD3E4; remoteInfo = DDOpenGLBackend; };
+		331AEA45EF315E804E6454A0 = {isa = PBXContainerItemProxy; containerPortal = 98F54143AB4E86B28C3AFEE0; proxyType = 1; remoteGlobalIDString = 38AED26F116D5941495CB743; remoteInfo = DDVulkanBackend; };
+		33CB1FAF06C569F7AA64C55E = {isa = PBXContainerItemProxy; containerPortal = 98F54143AB4E86B28C3AFEE0; proxyType = 1; remoteGlobalIDString = B04E7317C002E39BAECABA3F; remoteInfo = DroidDeckTV; };
 /* End PBXContainerItemProxy section */
-
 /* Begin PBXCopyFilesBuildPhase section */
-		2AF3D732189DDB2B5F89B6F8 /* Embed Frameworks */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 10;
-			files = (
-				7C681D3E801C1E788734EE9B /* DDOpenGLBackend.framework in Embed Frameworks */,
-				A9C44DF738C3C395517530B6 /* DDVulkanBackend.framework in Embed Frameworks */,
-			);
-			name = "Embed Frameworks";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
+		2AF3D732189DDB2B5F89B6F8 = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 10; files = (7C681D3E801C1E788734EE9B, A9C44DF738C3C395517530B6); name = "Embed Frameworks"; runOnlyForDeploymentPostprocessing = 0; };
+		A8F61D988D6305B0C8FD5A0D = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = "MonoBCL"; dstSubfolderSpec = 7; files = (06C59167E11A7E6B79660330); name = "Copy Mono BCL"; runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXCopyFilesBuildPhase section */
-
 /* Begin PBXFileReference section */
-		0AC27267BF2CEF21E0F7526B /* Sources/UI/LibraryHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/UI/LibraryHomeView.swift; sourceTree = "<group>"; };
-		0B0B4E08DC078E761FA42D39 /* Sources/Bridge/DDRuntimeBridge.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = Sources/Bridge/DDRuntimeBridge.mm; sourceTree = "<group>"; };
-		1404DEBD69BBA6BC1FC223A4 /* Sources/SteamClient/SteamModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/SteamClient/SteamModels.swift; sourceTree = "<group>"; };
-		150E1EB0D8D39CE614D63061 /* Sources/SteamClient/ProtoWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/SteamClient/ProtoWire.swift; sourceTree = "<group>"; };
-		1533BB3F5BD4A291971F7D34 /* Sources/SteamClient/SteamAuthService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/SteamClient/SteamAuthService.swift; sourceTree = "<group>"; };
-		3685604F4A76E09DCB9B5760 /* Sources/SteamClient/PEInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/SteamClient/PEInspector.swift; sourceTree = "<group>"; };
-		3DFCF27A91AE9868A453C014 /* Sources/App/DroidDeckTVApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/App/DroidDeckTVApp.swift; sourceTree = "<group>"; };
-		3EF3D3843EFE963836C78EAC /* Config/Framework-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Config/Framework-Info.plist"; sourceTree = "<group>"; };
-		3F2F2BFBF883B29C6AA9B223 /* Sources/UI/GameDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/UI/GameDetailView.swift; sourceTree = "<group>"; };
-		5054119A84F28294AFC33359 /* Runtime/DDFEXInterpreter/src/fex_memory.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = Runtime/DDFEXInterpreter/src/fex_memory.cpp; sourceTree = "<group>"; };
-		682FC620514E6E562681535A /* libDDRuntimeCore.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libDDRuntimeCore.a; sourceTree = BUILT_PRODUCTS_DIR; };
-		68E7F410DF017DED93E2643D /* Frameworks/DDVulkanBackend/DDVulkanBackend.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = Frameworks/DDVulkanBackend/DDVulkanBackend.mm; sourceTree = "<group>"; };
-		7C001EA29E872438F2CC939F /* DDVulkanBackend.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = DDVulkanBackend.framework; sourceTree = BUILT_PRODUCTS_DIR; };
-		7DB4C5C89BFDC328FCB1CC0F /* Sources/Bridge/DroidDeckTV-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Sources/Bridge/DroidDeckTV-Bridging-Header.h"; sourceTree = "<group>"; };
-		83CC91914165E68C417B4C19 /* Sources/UI/GameSessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/UI/GameSessionView.swift; sourceTree = "<group>"; };
-		94F46442EF1931DD3B342083 /* DroidDeckTVTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DroidDeckTVTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		97EECCA0CED8E1DC97392BE7 /* Sources/SteamClient/SteamCDNDownloader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/SteamClient/SteamCDNDownloader.swift; sourceTree = "<group>"; };
-		9B12868B4934D37CF53B179A /* Config/Tests-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Config/Tests-Info.plist"; sourceTree = "<group>"; };
-		9E0A2962F0275B0EB4F23BA6 /* DDOpenGLBackend.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = DDOpenGLBackend.framework; sourceTree = BUILT_PRODUCTS_DIR; };
-		AA07878B8920616B2B3D210F /* Sources/SteamClient/VDFParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/SteamClient/VDFParser.swift; sourceTree = "<group>"; };
-		AA8EF1119B44A7AB36E368A9 /* Sources/SteamClient/SteamCMClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/SteamClient/SteamCMClient.swift; sourceTree = "<group>"; };
-		AED7C85CD7A0C507D00C1870 /* Sources/App/AppViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/App/AppViewModel.swift; sourceTree = "<group>"; };
-		BB109AF56CB7BD07DB9F0A2B /* Runtime/DDWineDarwin/src/wine_server.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = Runtime/DDWineDarwin/src/wine_server.cpp; sourceTree = "<group>"; };
-		CB9A65E4C025E7781B4DF6D4 /* DroidDeckTV.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DroidDeckTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		CD6CC1C88702EAAA483BCEDA /* Sources/UI/Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/UI/Theme.swift; sourceTree = "<group>"; };
-		CDC99A08059657FA8D545934 /* Runtime/DDWineDarwin/src/win32_thunks.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = Runtime/DDWineDarwin/src/win32_thunks.cpp; sourceTree = "<group>"; };
-		DD3F17D58134F1FA7D3F873B /* Config/Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Config/Info.plist; sourceTree = "<group>"; };
-		E35F0908C1A6DEAB26899633 /* Runtime/DDFEXInterpreter/src/fex_interpreter.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = Runtime/DDFEXInterpreter/src/fex_interpreter.cpp; sourceTree = "<group>"; };
-		E54BB0B5F11E42B977671E5B /* Tests/DroidDeckTVTests/RuntimeAndSteamTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tests/DroidDeckTVTests/RuntimeAndSteamTests.swift; sourceTree = "<group>"; };
-		EDC4D9EA4F9371E8EE803A4E /* Runtime/DDWineDarwin/src/pe_loader.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = Runtime/DDWineDarwin/src/pe_loader.cpp; sourceTree = "<group>"; };
-		EE4672EF9914E5CFF888F0D6 /* Sources/UI/QRSignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/UI/QRSignInView.swift; sourceTree = "<group>"; };
-		F5024921744789876524C3D0 /* Runtime/DDGraphicsLoader/dd_graphics_loader.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Runtime/DDGraphicsLoader/dd_graphics_loader.c; sourceTree = "<group>"; };
-		FEC5483CB6145EF469A497DF /* Frameworks/DDOpenGLBackend/DDOpenGLBackend.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = Frameworks/DDOpenGLBackend/DDOpenGLBackend.mm; sourceTree = "<group>"; };
+		AED7C85CD7A0C507D00C1870 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/App/AppViewModel.swift"; sourceTree = "<group>"; };
+		3DFCF27A91AE9868A453C014 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/App/DroidDeckTVApp.swift"; sourceTree = "<group>"; };
+		AEAF59559F0C96CDBBC40111 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/SteamClient/ConnectorClient.swift"; sourceTree = "<group>"; };
+		5F40B7A571B2E00E0D7F7687 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/SteamClient/LocalTransferServer.swift"; sourceTree = "<group>"; };
+		3685604F4A76E09DCB9B5760 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/SteamClient/PEInspector.swift"; sourceTree = "<group>"; };
+		150E1EB0D8D39CE614D63061 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/SteamClient/ProtoWire.swift"; sourceTree = "<group>"; };
+		1533BB3F5BD4A291971F7D34 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/SteamClient/SteamAuthService.swift"; sourceTree = "<group>"; };
+		97EECCA0CED8E1DC97392BE7 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/SteamClient/SteamCDNDownloader.swift"; sourceTree = "<group>"; };
+		AA8EF1119B44A7AB36E368A9 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/SteamClient/SteamCMClient.swift"; sourceTree = "<group>"; };
+		673B96E2D9FC0F885B7B2D12 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/SteamClient/SteamContentManifest.swift"; sourceTree = "<group>"; };
+		1404DEBD69BBA6BC1FC223A4 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/SteamClient/SteamModels.swift"; sourceTree = "<group>"; };
+		AA07878B8920616B2B3D210F = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/SteamClient/VDFParser.swift"; sourceTree = "<group>"; };
+		3F2F2BFBF883B29C6AA9B223 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/UI/GameDetailView.swift"; sourceTree = "<group>"; };
+		83CC91914165E68C417B4C19 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/UI/GameSessionView.swift"; sourceTree = "<group>"; };
+		A555BAE9E3DDF208A9C50771 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/UI/HostConnectorView.swift"; sourceTree = "<group>"; };
+		0AC27267BF2CEF21E0F7526B = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/UI/LibraryHomeView.swift"; sourceTree = "<group>"; };
+		EE4672EF9914E5CFF888F0D6 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/UI/QRSignInView.swift"; sourceTree = "<group>"; };
+		CD6CC1C88702EAAA483BCEDA = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/UI/Theme.swift"; sourceTree = "<group>"; };
+		0B0B4E08DC078E761FA42D39 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = "Sources/Bridge/DDRuntimeBridge.mm"; sourceTree = "<group>"; };
+		E35F0908C1A6DEAB26899633 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "Runtime/DDFEXInterpreter/src/fex_interpreter.cpp"; sourceTree = "<group>"; };
+		5054119A84F28294AFC33359 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "Runtime/DDFEXInterpreter/src/fex_memory.cpp"; sourceTree = "<group>"; };
+		F5024921744789876524C3D0 = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "Runtime/DDGraphicsLoader/dd_graphics_loader.c"; sourceTree = "<group>"; };
+		17140986132EDFF16D0F3E2D = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = "Runtime/DDMonoHost/src/dd_mono_host.mm"; sourceTree = "<group>"; };
+		EDC4D9EA4F9371E8EE803A4E = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "Runtime/DDWineDarwin/src/pe_loader.cpp"; sourceTree = "<group>"; };
+		4278F4CAAC6EDA3084F25818 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "Runtime/DDWineDarwin/src/steam_chunk.cpp"; sourceTree = "<group>"; };
+		CDC99A08059657FA8D545934 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "Runtime/DDWineDarwin/src/win32_thunks.cpp"; sourceTree = "<group>"; };
+		BB109AF56CB7BD07DB9F0A2B = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "Runtime/DDWineDarwin/src/wine_server.cpp"; sourceTree = "<group>"; };
+		FEC5483CB6145EF469A497DF = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = "Frameworks/DDOpenGLBackend/DDOpenGLBackend.mm"; sourceTree = "<group>"; };
+		68E7F410DF017DED93E2643D = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = "Frameworks/DDVulkanBackend/DDVulkanBackend.mm"; sourceTree = "<group>"; };
+		E54BB0B5F11E42B977671E5B = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Tests/DroidDeckTVTests/RuntimeAndSteamTests.swift"; sourceTree = "<group>"; };
+		DD3F17D58134F1FA7D3F873B = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Config/Info.plist"; sourceTree = "<group>"; };
+		3EF3D3843EFE963836C78EAC = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Config/Framework-Info.plist"; sourceTree = "<group>"; };
+		9B12868B4934D37CF53B179A = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Config/Tests-Info.plist"; sourceTree = "<group>"; };
+		7DB4C5C89BFDC328FCB1CC0F = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Sources/Bridge/DroidDeckTV-Bridging-Header.h"; sourceTree = "<group>"; };
+		88DC34925B19C58843DAAFEF = {isa = PBXFileReference; lastKnownFileType = folder; path = "Vendor/Mono/bcl"; sourceTree = "<group>"; };
+		CB9A65E4C025E7781B4DF6D4 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DroidDeckTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		682FC620514E6E562681535A = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libDDRuntimeCore.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		9E0A2962F0275B0EB4F23BA6 = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = DDOpenGLBackend.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		7C001EA29E872438F2CC939F = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = DDVulkanBackend.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		94F46442EF1931DD3B342083 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DroidDeckTVTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
-
 /* Begin PBXFrameworksBuildPhase section */
-		00902D9DB823B3227B76DC9A /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				26F8482956499F65B2B0D499 /* libDDRuntimeCore.a in Frameworks */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		93D656732BC1D6FC8D83CE54 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		AA504F67D27ACB9D595166B8 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		F5617805F2EBFDAFF89288E3 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				F3752B509517EF1ACE819D26 /* libDDRuntimeCore.a in Frameworks */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
+		00902D9DB823B3227B76DC9A = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (26F8482956499F65B2B0D499); runOnlyForDeploymentPostprocessing = 0; };
+		F5617805F2EBFDAFF89288E3 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (F3752B509517EF1ACE819D26); runOnlyForDeploymentPostprocessing = 0; };
+		AA504F67D27ACB9D595166B8 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		93D656732BC1D6FC8D83CE54 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
-
 /* Begin PBXGroup section */
-		00C45FD35CB0F9C5F764F070 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-				CB9A65E4C025E7781B4DF6D4 /* DroidDeckTV.app */,
-				682FC620514E6E562681535A /* libDDRuntimeCore.a */,
-				9E0A2962F0275B0EB4F23BA6 /* DDOpenGLBackend.framework */,
-				7C001EA29E872438F2CC939F /* DDVulkanBackend.framework */,
-				94F46442EF1931DD3B342083 /* DroidDeckTVTests.xctest */,
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		DF891E785808226D241F246E = {
-			isa = PBXGroup;
-			children = (
-				AED7C85CD7A0C507D00C1870 /* Sources/App/AppViewModel.swift */,
-				3DFCF27A91AE9868A453C014 /* Sources/App/DroidDeckTVApp.swift */,
-				3685604F4A76E09DCB9B5760 /* Sources/SteamClient/PEInspector.swift */,
-				150E1EB0D8D39CE614D63061 /* Sources/SteamClient/ProtoWire.swift */,
-				1533BB3F5BD4A291971F7D34 /* Sources/SteamClient/SteamAuthService.swift */,
-				97EECCA0CED8E1DC97392BE7 /* Sources/SteamClient/SteamCDNDownloader.swift */,
-				AA8EF1119B44A7AB36E368A9 /* Sources/SteamClient/SteamCMClient.swift */,
-				1404DEBD69BBA6BC1FC223A4 /* Sources/SteamClient/SteamModels.swift */,
-				AA07878B8920616B2B3D210F /* Sources/SteamClient/VDFParser.swift */,
-				3F2F2BFBF883B29C6AA9B223 /* Sources/UI/GameDetailView.swift */,
-				83CC91914165E68C417B4C19 /* Sources/UI/GameSessionView.swift */,
-				0AC27267BF2CEF21E0F7526B /* Sources/UI/LibraryHomeView.swift */,
-				EE4672EF9914E5CFF888F0D6 /* Sources/UI/QRSignInView.swift */,
-				CD6CC1C88702EAAA483BCEDA /* Sources/UI/Theme.swift */,
-				0B0B4E08DC078E761FA42D39 /* Sources/Bridge/DDRuntimeBridge.mm */,
-				E35F0908C1A6DEAB26899633 /* Runtime/DDFEXInterpreter/src/fex_interpreter.cpp */,
-				5054119A84F28294AFC33359 /* Runtime/DDFEXInterpreter/src/fex_memory.cpp */,
-				F5024921744789876524C3D0 /* Runtime/DDGraphicsLoader/dd_graphics_loader.c */,
-				EDC4D9EA4F9371E8EE803A4E /* Runtime/DDWineDarwin/src/pe_loader.cpp */,
-				CDC99A08059657FA8D545934 /* Runtime/DDWineDarwin/src/win32_thunks.cpp */,
-				BB109AF56CB7BD07DB9F0A2B /* Runtime/DDWineDarwin/src/wine_server.cpp */,
-				FEC5483CB6145EF469A497DF /* Frameworks/DDOpenGLBackend/DDOpenGLBackend.mm */,
-				68E7F410DF017DED93E2643D /* Frameworks/DDVulkanBackend/DDVulkanBackend.mm */,
-				E54BB0B5F11E42B977671E5B /* Tests/DroidDeckTVTests/RuntimeAndSteamTests.swift */,
-				DD3F17D58134F1FA7D3F873B /* Config/Info.plist */,
-				3EF3D3843EFE963836C78EAC /* Config/Framework-Info.plist */,
-				9B12868B4934D37CF53B179A /* Config/Tests-Info.plist */,
-				7DB4C5C89BFDC328FCB1CC0F /* Sources/Bridge/DroidDeckTV-Bridging-Header.h */,
-				00C45FD35CB0F9C5F764F070 /* Products */,
-			);
-			sourceTree = "<group>";
-		};
+		DF891E785808226D241F246E = {isa = PBXGroup; children = (AED7C85CD7A0C507D00C1870, 3DFCF27A91AE9868A453C014, AEAF59559F0C96CDBBC40111, 5F40B7A571B2E00E0D7F7687, 3685604F4A76E09DCB9B5760, 150E1EB0D8D39CE614D63061, 1533BB3F5BD4A291971F7D34, 97EECCA0CED8E1DC97392BE7, AA8EF1119B44A7AB36E368A9, 673B96E2D9FC0F885B7B2D12, 1404DEBD69BBA6BC1FC223A4, AA07878B8920616B2B3D210F, 3F2F2BFBF883B29C6AA9B223, 83CC91914165E68C417B4C19, A555BAE9E3DDF208A9C50771, 0AC27267BF2CEF21E0F7526B, EE4672EF9914E5CFF888F0D6, CD6CC1C88702EAAA483BCEDA, 0B0B4E08DC078E761FA42D39, E35F0908C1A6DEAB26899633, 5054119A84F28294AFC33359, F5024921744789876524C3D0, 17140986132EDFF16D0F3E2D, EDC4D9EA4F9371E8EE803A4E, 4278F4CAAC6EDA3084F25818, CDC99A08059657FA8D545934, BB109AF56CB7BD07DB9F0A2B, FEC5483CB6145EF469A497DF, 68E7F410DF017DED93E2643D, E54BB0B5F11E42B977671E5B, DD3F17D58134F1FA7D3F873B, 3EF3D3843EFE963836C78EAC, 9B12868B4934D37CF53B179A, 7DB4C5C89BFDC328FCB1CC0F, 88DC34925B19C58843DAAFEF, 00C45FD35CB0F9C5F764F070); sourceTree = "<group>"; };
+		00C45FD35CB0F9C5F764F070 = {isa = PBXGroup; children = (CB9A65E4C025E7781B4DF6D4, 682FC620514E6E562681535A, 9E0A2962F0275B0EB4F23BA6, 7C001EA29E872438F2CC939F, 94F46442EF1931DD3B342083); name = Products; sourceTree = "<group>"; };
 /* End PBXGroup section */
-
-/* Begin PBXNativeTarget section */
-		38AED26F116D5941495CB743 /* DDVulkanBackend */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = E3BBE9AA50DC715A623BC754 /* Build configuration list for PBXNativeTarget "DDVulkanBackend" */;
-			buildPhases = (
-				0B6799D26CAAF4120BBD2476 /* Sources */,
-				93D656732BC1D6FC8D83CE54 /* Frameworks */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			name = DDVulkanBackend;
-			productName = DDVulkanBackend;
-			productReference = 7C001EA29E872438F2CC939F /* DDVulkanBackend.framework */;
-			productType = "com.apple.product-type.framework";
-		};
-		5E231439ABA397BB7ABE1833 /* DroidDeckTVTests */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 48751F087EE6031B0313610C /* Build configuration list for PBXNativeTarget "DroidDeckTVTests" */;
-			buildPhases = (
-				7F875A39BF6620E2DA46C2EA /* Sources */,
-				F5617805F2EBFDAFF89288E3 /* Frameworks */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				E93B05CFEA5D646145DA9CDA /* PBXTargetDependency */,
-			);
-			name = DroidDeckTVTests;
-			productName = DroidDeckTVTests;
-			productReference = 94F46442EF1931DD3B342083 /* DroidDeckTVTests.xctest */;
-			productType = "com.apple.product-type.bundle.unit-test";
-		};
-		68DE2D878EB60C0A3B3DD3E4 /* DDOpenGLBackend */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = ACC89ECD0D462026582587EA /* Build configuration list for PBXNativeTarget "DDOpenGLBackend" */;
-			buildPhases = (
-				10DACC3DBD9CFCB37371F5AE /* Sources */,
-				AA504F67D27ACB9D595166B8 /* Frameworks */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			name = DDOpenGLBackend;
-			productName = DDOpenGLBackend;
-			productReference = 9E0A2962F0275B0EB4F23BA6 /* DDOpenGLBackend.framework */;
-			productType = "com.apple.product-type.framework";
-		};
-		B04E7317C002E39BAECABA3F /* DroidDeckTV */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 23746EFE221170E24101FE05 /* Build configuration list for PBXNativeTarget "DroidDeckTV" */;
-			buildPhases = (
-				7EC6D9E6268A1DE72A5C6080 /* Sources */,
-				00902D9DB823B3227B76DC9A /* Frameworks */,
-				2AF3D732189DDB2B5F89B6F8 /* Embed Frameworks */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				C937ECC6903AF5FB3734B711 /* PBXTargetDependency */,
-				5573D2785F832E8D8D05AE71 /* PBXTargetDependency */,
-				9FC74ED575F173F5681C038B /* PBXTargetDependency */,
-			);
-			name = DroidDeckTV;
-			productName = DroidDeckTV;
-			productReference = CB9A65E4C025E7781B4DF6D4 /* DroidDeckTV.app */;
-			productType = "com.apple.product-type.application";
-		};
-		B669129133DB3FFFEE11528F /* DDRuntimeCore */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = FAADF58F2AF13FC306C64705 /* Build configuration list for PBXNativeTarget "DDRuntimeCore" */;
-			buildPhases = (
-				3F4673316266C7CEAF54947E /* Sources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			name = DDRuntimeCore;
-			productName = DDRuntimeCore;
-			productReference = 682FC620514E6E562681535A /* libDDRuntimeCore.a */;
-			productType = "com.apple.product-type.library.static";
-		};
-/* End PBXNativeTarget section */
-
-/* Begin PBXProject section */
-		98F54143AB4E86B28C3AFEE0 /* Project object */ = {
-			isa = PBXProject;
-			attributes = {
-				BuildIndependentTargetsInParallel = 1;
-				LastSwiftUpdateCheck = 2700;
-				LastUpgradeCheck = 2700;
-				TargetAttributes = {
-					38AED26F116D5941495CB743 = {
-						ProvisioningStyle = Automatic;
-					};
-					5E231439ABA397BB7ABE1833 = {
-						ProvisioningStyle = Automatic;
-						TestTargetID = B04E7317C002E39BAECABA3F;
-					};
-					68DE2D878EB60C0A3B3DD3E4 = {
-						ProvisioningStyle = Automatic;
-					};
-					B04E7317C002E39BAECABA3F = {
-						ProvisioningStyle = Automatic;
-					};
-				};
-			};
-			buildConfigurationList = 3D29D9F3A882C4202964FB56 /* Build configuration list for PBXProject "DroidDeckTV" */;
-			compatibilityVersion = "Xcode 14.0";
-			developmentRegion = en;
-			hasScannedForEncodings = 0;
-			knownRegions = (
-				en,
-				Base,
-			);
-			mainGroup = DF891E785808226D241F246E;
-			productRefGroup = 00C45FD35CB0F9C5F764F070 /* Products */;
-			projectDirPath = "";
-			projectRoot = "";
-			targets = (
-				B04E7317C002E39BAECABA3F /* DroidDeckTV */,
-				B669129133DB3FFFEE11528F /* DDRuntimeCore */,
-				68DE2D878EB60C0A3B3DD3E4 /* DDOpenGLBackend */,
-				38AED26F116D5941495CB743 /* DDVulkanBackend */,
-				5E231439ABA397BB7ABE1833 /* DroidDeckTVTests */,
-			);
-		};
-/* End PBXProject section */
-
 /* Begin PBXSourcesBuildPhase section */
-		0B6799D26CAAF4120BBD2476 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				820D79C75767A90E0F7DBEF1 /* Frameworks/DDVulkanBackend/DDVulkanBackend.mm in Sources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		10DACC3DBD9CFCB37371F5AE /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				08E32AFDCC6DAF12A2FB4B4E /* Frameworks/DDOpenGLBackend/DDOpenGLBackend.mm in Sources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		3F4673316266C7CEAF54947E /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				1F769C1E286C70EA5AF514DC /* Runtime/DDFEXInterpreter/src/fex_interpreter.cpp in Sources */,
-				92C566C57AC98763263B5CFA /* Runtime/DDFEXInterpreter/src/fex_memory.cpp in Sources */,
-				786BC769AFAF11A066168C38 /* Runtime/DDGraphicsLoader/dd_graphics_loader.c in Sources */,
-				AF7BEF39B59686AEEAC14E78 /* Runtime/DDWineDarwin/src/pe_loader.cpp in Sources */,
-				87890C82ABB78E933F4D4142 /* Runtime/DDWineDarwin/src/win32_thunks.cpp in Sources */,
-				A7EA5CBFB28DC15DA77EE588 /* Runtime/DDWineDarwin/src/wine_server.cpp in Sources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		7EC6D9E6268A1DE72A5C6080 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				C4A3F55EEC3517299A9E55CB /* Sources/App/AppViewModel.swift in Sources */,
-				DF1753FAA0CA9D994F5A9ACB /* Sources/App/DroidDeckTVApp.swift in Sources */,
-				57B05B06BE58146092BDC30A /* Sources/SteamClient/PEInspector.swift in Sources */,
-				DCB17E985336B7B5144C9BC7 /* Sources/SteamClient/ProtoWire.swift in Sources */,
-				66E5739A02B987CBA088267B /* Sources/SteamClient/SteamAuthService.swift in Sources */,
-				B0180EDFFF5ACCB3B9E95224 /* Sources/SteamClient/SteamCDNDownloader.swift in Sources */,
-				388F1AFF9790429D3FEE5AE8 /* Sources/SteamClient/SteamCMClient.swift in Sources */,
-				80B21CB79F765DEC3E59B71C /* Sources/SteamClient/SteamModels.swift in Sources */,
-				6C340AC43208CD52D23395D0 /* Sources/SteamClient/VDFParser.swift in Sources */,
-				43ED91AD9FD190BCC8E15A57 /* Sources/UI/GameDetailView.swift in Sources */,
-				F61BE41D11FF25A5D3458418 /* Sources/UI/GameSessionView.swift in Sources */,
-				1054BB62FDEEF705D433CE1A /* Sources/UI/LibraryHomeView.swift in Sources */,
-				717CB4F8AB432A47F500D6C9 /* Sources/UI/QRSignInView.swift in Sources */,
-				F361B5A6FA4F258752F8CF54 /* Sources/UI/Theme.swift in Sources */,
-				CC628E66CC08ABFE8647CC9C /* Sources/Bridge/DDRuntimeBridge.mm in Sources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		7F875A39BF6620E2DA46C2EA /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				A1D512B79CEBDA11E86FFCA0 /* Tests/DroidDeckTVTests/RuntimeAndSteamTests.swift in Sources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
+		3F4673316266C7CEAF54947E = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (1F769C1E286C70EA5AF514DC, 92C566C57AC98763263B5CFA, 786BC769AFAF11A066168C38, D4988A025ED037E2B2D3C7A6, AF7BEF39B59686AEEAC14E78, 4C34C8859CCDD85365E18E6B, 87890C82ABB78E933F4D4142, A7EA5CBFB28DC15DA77EE588); runOnlyForDeploymentPostprocessing = 0; };
+		10DACC3DBD9CFCB37371F5AE = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (08E32AFDCC6DAF12A2FB4B4E); runOnlyForDeploymentPostprocessing = 0; };
+		0B6799D26CAAF4120BBD2476 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (820D79C75767A90E0F7DBEF1); runOnlyForDeploymentPostprocessing = 0; };
+		7EC6D9E6268A1DE72A5C6080 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (C4A3F55EEC3517299A9E55CB, DF1753FAA0CA9D994F5A9ACB, 08BA3E38E5647E1AD062B04F, E1DA75B609289FA630BB45B0, 57B05B06BE58146092BDC30A, DCB17E985336B7B5144C9BC7, 66E5739A02B987CBA088267B, B0180EDFFF5ACCB3B9E95224, 388F1AFF9790429D3FEE5AE8, AFF785143CA6A8F2D9CF0194, 80B21CB79F765DEC3E59B71C, 6C340AC43208CD52D23395D0, 43ED91AD9FD190BCC8E15A57, F61BE41D11FF25A5D3458418, 611FC31ED4428C89B5327746, 1054BB62FDEEF705D433CE1A, 717CB4F8AB432A47F500D6C9, F361B5A6FA4F258752F8CF54, CC628E66CC08ABFE8647CC9C); runOnlyForDeploymentPostprocessing = 0; };
+		7F875A39BF6620E2DA46C2EA = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A1D512B79CEBDA11E86FFCA0); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
-
+/* Begin PBXNativeTarget section */
+		B669129133DB3FFFEE11528F = {isa = PBXNativeTarget; buildConfigurationList = FAADF58F2AF13FC306C64705; buildPhases = (3F4673316266C7CEAF54947E); buildRules = (); dependencies = (); name = DDRuntimeCore; productName = DDRuntimeCore; productReference = 682FC620514E6E562681535A; productType = "com.apple.product-type.library.static"; };
+		68DE2D878EB60C0A3B3DD3E4 = {isa = PBXNativeTarget; buildConfigurationList = ACC89ECD0D462026582587EA; buildPhases = (10DACC3DBD9CFCB37371F5AE, AA504F67D27ACB9D595166B8); buildRules = (); dependencies = (); name = DDOpenGLBackend; productName = DDOpenGLBackend; productReference = 9E0A2962F0275B0EB4F23BA6; productType = "com.apple.product-type.framework"; };
+		38AED26F116D5941495CB743 = {isa = PBXNativeTarget; buildConfigurationList = E3BBE9AA50DC715A623BC754; buildPhases = (0B6799D26CAAF4120BBD2476, 93D656732BC1D6FC8D83CE54); buildRules = (); dependencies = (); name = DDVulkanBackend; productName = DDVulkanBackend; productReference = 7C001EA29E872438F2CC939F; productType = "com.apple.product-type.framework"; };
+		B04E7317C002E39BAECABA3F = {isa = PBXNativeTarget; buildConfigurationList = 23746EFE221170E24101FE05; buildPhases = (7EC6D9E6268A1DE72A5C6080, 00902D9DB823B3227B76DC9A, 2AF3D732189DDB2B5F89B6F8, A8F61D988D6305B0C8FD5A0D); buildRules = (); dependencies = (C937ECC6903AF5FB3734B711, 5573D2785F832E8D8D05AE71, 9FC74ED575F173F5681C038B); name = DroidDeckTV; productName = DroidDeckTV; productReference = CB9A65E4C025E7781B4DF6D4; productType = "com.apple.product-type.application"; };
+		5E231439ABA397BB7ABE1833 = {isa = PBXNativeTarget; buildConfigurationList = 48751F087EE6031B0313610C; buildPhases = (7F875A39BF6620E2DA46C2EA, F5617805F2EBFDAFF89288E3); buildRules = (); dependencies = (E93B05CFEA5D646145DA9CDA); name = DroidDeckTVTests; productName = DroidDeckTVTests; productReference = 94F46442EF1931DD3B342083; productType = "com.apple.product-type.bundle.unit-test"; };
+/* End PBXNativeTarget section */
+/* Begin PBXProject section */
+		98F54143AB4E86B28C3AFEE0 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2700; LastUpgradeCheck = 2700; TargetAttributes = {B04E7317C002E39BAECABA3F = {DevelopmentTeam = K8LZ9X4DR7; ProvisioningStyle = Automatic; }; 68DE2D878EB60C0A3B3DD3E4 = {DevelopmentTeam = K8LZ9X4DR7; ProvisioningStyle = Automatic; }; 38AED26F116D5941495CB743 = {DevelopmentTeam = K8LZ9X4DR7; ProvisioningStyle = Automatic; }; 5E231439ABA397BB7ABE1833 = {DevelopmentTeam = K8LZ9X4DR7; ProvisioningStyle = Automatic; TestTargetID = B04E7317C002E39BAECABA3F; };}; }; buildConfigurationList = 3D29D9F3A882C4202964FB56; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = DF891E785808226D241F246E; productRefGroup = 00C45FD35CB0F9C5F764F070; projectDirPath = ""; projectRoot = ""; targets = (B04E7317C002E39BAECABA3F, B669129133DB3FFFEE11528F, 68DE2D878EB60C0A3B3DD3E4, 38AED26F116D5941495CB743, 5E231439ABA397BB7ABE1833); };
+/* End PBXProject section */
 /* Begin PBXTargetDependency section */
-		5573D2785F832E8D8D05AE71 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 68DE2D878EB60C0A3B3DD3E4 /* DDOpenGLBackend */;
-			targetProxy = 8BF339AC94FC5A68FB86C1A7 /* PBXContainerItemProxy */;
-		};
-		9FC74ED575F173F5681C038B /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 38AED26F116D5941495CB743 /* DDVulkanBackend */;
-			targetProxy = 331AEA45EF315E804E6454A0 /* PBXContainerItemProxy */;
-		};
-		C937ECC6903AF5FB3734B711 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = B669129133DB3FFFEE11528F /* DDRuntimeCore */;
-			targetProxy = B79283816B0D2198DB8EB3CD /* PBXContainerItemProxy */;
-		};
-		E93B05CFEA5D646145DA9CDA /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = B04E7317C002E39BAECABA3F /* DroidDeckTV */;
-			targetProxy = 33CB1FAF06C569F7AA64C55E /* PBXContainerItemProxy */;
-		};
+		C937ECC6903AF5FB3734B711 = {isa = PBXTargetDependency; target = B669129133DB3FFFEE11528F; targetProxy = B79283816B0D2198DB8EB3CD; };
+		5573D2785F832E8D8D05AE71 = {isa = PBXTargetDependency; target = 68DE2D878EB60C0A3B3DD3E4; targetProxy = 8BF339AC94FC5A68FB86C1A7; };
+		9FC74ED575F173F5681C038B = {isa = PBXTargetDependency; target = 38AED26F116D5941495CB743; targetProxy = 331AEA45EF315E804E6454A0; };
+		E93B05CFEA5D646145DA9CDA = {isa = PBXTargetDependency; target = B04E7317C002E39BAECABA3F; targetProxy = 33CB1FAF06C569F7AA64C55E; };
 /* End PBXTargetDependency section */
-
 /* Begin XCBuildConfiguration section */
-		1F6C6A7E14BA283E88A56666 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CLANG_ENABLE_OBJC_ARC = YES;
-				CODE_SIGN_IDENTITY = "Apple Development";
-				DEFINES_MODULE = YES;
-				DEVELOPMENT_TEAM = K8LZ9X4DR7;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = "Config/Framework-Info.plist";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@loader_path/Frameworks",
-				);
-				OTHER_LDFLAGS = (
-					"-framework",
-					Foundation,
-					"-framework",
-					Metal,
-					"-framework",
-					QuartzCore,
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.droiddeck.appletv.vulkanbackend;
-				PRODUCT_NAME = DDVulkanBackend;
-				SKIP_INSTALL = YES;
-			};
-			name = Debug;
-		};
-		2050EB4B9190906148FED498 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CLANG_ENABLE_OBJC_ARC = YES;
-				CODE_SIGN_IDENTITY = "Apple Development";
-				DEFINES_MODULE = YES;
-				DEVELOPMENT_TEAM = K8LZ9X4DR7;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = "Config/Framework-Info.plist";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@loader_path/Frameworks",
-				);
-				OTHER_LDFLAGS = (
-					"-framework",
-					Foundation,
-					"-framework",
-					Metal,
-					"-framework",
-					QuartzCore,
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.droiddeck.appletv.openglbackend;
-				PRODUCT_NAME = DDOpenGLBackend;
-				SKIP_INSTALL = YES;
-			};
-			name = Debug;
-		};
-		4A0D5DF2804D65DD3F0E9962 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CLANG_ENABLE_OBJC_ARC = YES;
-				CODE_SIGN_IDENTITY = "Apple Development";
-				DEFINES_MODULE = YES;
-				DEVELOPMENT_TEAM = K8LZ9X4DR7;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = "Config/Framework-Info.plist";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@loader_path/Frameworks",
-				);
-				OTHER_LDFLAGS = (
-					"-framework",
-					Foundation,
-					"-framework",
-					Metal,
-					"-framework",
-					QuartzCore,
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.droiddeck.appletv.vulkanbackend;
-				PRODUCT_NAME = DDVulkanBackend;
-				SKIP_INSTALL = YES;
-			};
-			name = Release;
-		};
-		4A2B3AE138ED87191FE66737 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SKIP_INSTALL = YES;
-			};
-			name = Debug;
-		};
-		4E74312DBBD620AE1CB5D771 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
-				"CODE_SIGN_IDENTITY[sdk=appletvos*]" = "Apple Development";
-				CODE_SIGN_STYLE = Automatic;
-				HEADER_SEARCH_PATHS = (
-					"$(SRCROOT)/Runtime/DDFEXInterpreter/include",
-					"$(SRCROOT)/Runtime/DDWineDarwin/include",
-					"$(SRCROOT)/Runtime/DDGraphicsLoader/include",
-					"$(SRCROOT)/Sources/Bridge",
-				);
-				SDKROOT = appletvos;
-				SUPPORTED_PLATFORMS = "appletvos appletvsimulator";
-				SWIFT_OPTIMIZATION_LEVEL = "-O";
-				SWIFT_VERSION = 5.0;
-				TVOS_DEPLOYMENT_TARGET = 17.0;
-			};
-			name = Release;
-		};
-		616BE68C55EDB13288068B2F /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				DEVELOPMENT_TEAM = K8LZ9X4DR7;
-				INFOPLIST_FILE = "Config/Tests-Info.plist";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@loader_path/Frameworks",
-				);
-				OTHER_LDFLAGS = "-lc++";
-				PRODUCT_BUNDLE_IDENTIFIER = com.droiddeck.appletv.tests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DroidDeckTV.app/DroidDeckTV";
-			};
-			name = Debug;
-		};
-		70A5F3AAC43D0790B57ED51A /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = "";
-				CLANG_ENABLE_OBJC_ARC = YES;
-				DEVELOPMENT_TEAM = K8LZ9X4DR7;
-				INFOPLIST_FILE = Config/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "TV Deck";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-				);
-				OTHER_LDFLAGS = (
-					"-lc++",
-					"-framework",
-					GameController,
-					"-framework",
-					Metal,
-					"-framework",
-					QuartzCore,
-					"-framework",
-					Security,
-					"-framework",
-					CoreImage,
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.tvdeck.appletv;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_OBJC_BRIDGING_HEADER = "Sources/Bridge/DroidDeckTV-Bridging-Header.h";
-			};
-			name = Release;
-		};
-		7C478B38F189223EA4276569 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SKIP_INSTALL = YES;
-			};
-			name = Release;
-		};
-		855D4B0C75ECD556474FD8F5 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
-				"CODE_SIGN_IDENTITY[sdk=appletvos*]" = "Apple Development";
-				CODE_SIGN_STYLE = Automatic;
-				ENABLE_TESTABILITY = YES;
-				GCC_OPTIMIZATION_LEVEL = 0;
-				HEADER_SEARCH_PATHS = (
-					"$(SRCROOT)/Runtime/DDFEXInterpreter/include",
-					"$(SRCROOT)/Runtime/DDWineDarwin/include",
-					"$(SRCROOT)/Runtime/DDGraphicsLoader/include",
-					"$(SRCROOT)/Sources/Bridge",
-				);
-				ONLY_ACTIVE_ARCH = YES;
-				SDKROOT = appletvos;
-				SUPPORTED_PLATFORMS = "appletvos appletvsimulator";
-				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-				SWIFT_VERSION = 5.0;
-				TVOS_DEPLOYMENT_TARGET = 17.0;
-			};
-			name = Debug;
-		};
-		967DE5DAE8F9C3546488D3FD /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = "";
-				CLANG_ENABLE_OBJC_ARC = YES;
-				DEVELOPMENT_TEAM = K8LZ9X4DR7;
-				INFOPLIST_FILE = Config/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "TV Deck";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-				);
-				OTHER_LDFLAGS = (
-					"-lc++",
-					"-framework",
-					GameController,
-					"-framework",
-					Metal,
-					"-framework",
-					QuartzCore,
-					"-framework",
-					Security,
-					"-framework",
-					CoreImage,
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.tvdeck.appletv;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_OBJC_BRIDGING_HEADER = "Sources/Bridge/DroidDeckTV-Bridging-Header.h";
-			};
-			name = Debug;
-		};
-		A4C06C14E27393BDAB5DB11F /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CLANG_ENABLE_OBJC_ARC = YES;
-				CODE_SIGN_IDENTITY = "Apple Development";
-				DEFINES_MODULE = YES;
-				DEVELOPMENT_TEAM = K8LZ9X4DR7;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = "Config/Framework-Info.plist";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@loader_path/Frameworks",
-				);
-				OTHER_LDFLAGS = (
-					"-framework",
-					Foundation,
-					"-framework",
-					Metal,
-					"-framework",
-					QuartzCore,
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.droiddeck.appletv.openglbackend;
-				PRODUCT_NAME = DDOpenGLBackend;
-				SKIP_INSTALL = YES;
-			};
-			name = Release;
-		};
-		E78E6D81968C56020FDC7FF2 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				DEVELOPMENT_TEAM = K8LZ9X4DR7;
-				INFOPLIST_FILE = "Config/Tests-Info.plist";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@loader_path/Frameworks",
-				);
-				OTHER_LDFLAGS = "-lc++";
-				PRODUCT_BUNDLE_IDENTIFIER = com.droiddeck.appletv.tests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DroidDeckTV.app/DroidDeckTV";
-			};
-			name = Release;
-		};
+		855D4B0C75ECD556474FD8F5 = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = appletvos; SUPPORTED_PLATFORMS = "appletvos appletvsimulator"; "ARCHS[sdk=appletvsimulator*]" = arm64; TVOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; CLANG_CXX_LANGUAGE_STANDARD = "gnu++20"; CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = K8LZ9X4DR7; "CODE_SIGN_IDENTITY[sdk=appletvos*]" = "Apple Development"; DEAD_CODE_STRIPPING = YES; HEADER_SEARCH_PATHS = ("$(SRCROOT)/Runtime/DDFEXInterpreter/include", "$(SRCROOT)/Runtime/DDWineDarwin/include", "$(SRCROOT)/Runtime/DDGraphicsLoader/include", "$(SRCROOT)/Runtime/DDMonoHost/include", "$(SRCROOT)/Sources/Bridge", "$(SRCROOT)/Vendor/include", "$(SRCROOT)/Vendor/Mono/tvos/include/mono-2.0"); GCC_OPTIMIZATION_LEVEL = 0; SWIFT_OPTIMIZATION_LEVEL = -Onone; ONLY_ACTIVE_ARCH = YES; ENABLE_TESTABILITY = YES;}; name = Debug; };
+		4E74312DBBD620AE1CB5D771 = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = appletvos; SUPPORTED_PLATFORMS = "appletvos appletvsimulator"; "ARCHS[sdk=appletvsimulator*]" = arm64; TVOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; CLANG_CXX_LANGUAGE_STANDARD = "gnu++20"; CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = K8LZ9X4DR7; "CODE_SIGN_IDENTITY[sdk=appletvos*]" = "Apple Development"; DEAD_CODE_STRIPPING = YES; HEADER_SEARCH_PATHS = ("$(SRCROOT)/Runtime/DDFEXInterpreter/include", "$(SRCROOT)/Runtime/DDWineDarwin/include", "$(SRCROOT)/Runtime/DDGraphicsLoader/include", "$(SRCROOT)/Runtime/DDMonoHost/include", "$(SRCROOT)/Sources/Bridge", "$(SRCROOT)/Vendor/include", "$(SRCROOT)/Vendor/Mono/tvos/include/mono-2.0"); SWIFT_OPTIMIZATION_LEVEL = -O;}; name = Release; };
+		4A2B3AE138ED87191FE66737 = {isa = XCBuildConfiguration; buildSettings = {PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES;}; name = Debug; };
+		7C478B38F189223EA4276569 = {isa = XCBuildConfiguration; buildSettings = {PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES;}; name = Release; };
+		2050EB4B9190906148FED498 = {isa = XCBuildConfiguration; buildSettings = {DEFINES_MODULE = YES; INFOPLIST_FILE = "Config/Framework-Info.plist"; GENERATE_INFOPLIST_FILE = NO; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks"; CLANG_ENABLE_OBJC_ARC = YES; SKIP_INSTALL = YES; PRODUCT_BUNDLE_IDENTIFIER = com.droiddeck.appletv.openglbackend; PRODUCT_NAME = DDOpenGLBackend; "LIBRARY_SEARCH_PATHS[sdk=appletvos*]" = "$(SRCROOT)/Vendor/tvos/lib"; "LIBRARY_SEARCH_PATHS[sdk=appletvsimulator*]" = "$(SRCROOT)/Vendor/tvossim/lib"; OTHER_LDFLAGS = "-lc++ -lGL -lMetalANGLE_static_tvos -framework Foundation -framework Metal -framework QuartzCore -framework CoreGraphics -framework UIKit -framework IOSurface -framework OpenGLES";}; name = Debug; };
+		A4C06C14E27393BDAB5DB11F = {isa = XCBuildConfiguration; buildSettings = {DEFINES_MODULE = YES; INFOPLIST_FILE = "Config/Framework-Info.plist"; GENERATE_INFOPLIST_FILE = NO; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks"; CLANG_ENABLE_OBJC_ARC = YES; SKIP_INSTALL = YES; PRODUCT_BUNDLE_IDENTIFIER = com.droiddeck.appletv.openglbackend; PRODUCT_NAME = DDOpenGLBackend; "LIBRARY_SEARCH_PATHS[sdk=appletvos*]" = "$(SRCROOT)/Vendor/tvos/lib"; "LIBRARY_SEARCH_PATHS[sdk=appletvsimulator*]" = "$(SRCROOT)/Vendor/tvossim/lib"; OTHER_LDFLAGS = "-lc++ -lGL -lMetalANGLE_static_tvos -framework Foundation -framework Metal -framework QuartzCore -framework CoreGraphics -framework UIKit -framework IOSurface -framework OpenGLES";}; name = Release; };
+		1F6C6A7E14BA283E88A56666 = {isa = XCBuildConfiguration; buildSettings = {DEFINES_MODULE = YES; INFOPLIST_FILE = "Config/Framework-Info.plist"; GENERATE_INFOPLIST_FILE = NO; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks"; CLANG_ENABLE_OBJC_ARC = YES; SKIP_INSTALL = YES; PRODUCT_BUNDLE_IDENTIFIER = com.droiddeck.appletv.vulkanbackend; PRODUCT_NAME = DDVulkanBackend; "LIBRARY_SEARCH_PATHS[sdk=appletvos*]" = "$(SRCROOT)/Vendor/MoltenVK/tvos"; "LIBRARY_SEARCH_PATHS[sdk=appletvsimulator*]" = "$(SRCROOT)/Vendor/MoltenVK/tvossim"; OTHER_LDFLAGS = "-lc++ -lMoltenVK -framework Foundation -framework Metal -framework QuartzCore -framework CoreGraphics -framework UIKit -framework IOSurface";}; name = Debug; };
+		4A0D5DF2804D65DD3F0E9962 = {isa = XCBuildConfiguration; buildSettings = {DEFINES_MODULE = YES; INFOPLIST_FILE = "Config/Framework-Info.plist"; GENERATE_INFOPLIST_FILE = NO; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks"; CLANG_ENABLE_OBJC_ARC = YES; SKIP_INSTALL = YES; PRODUCT_BUNDLE_IDENTIFIER = com.droiddeck.appletv.vulkanbackend; PRODUCT_NAME = DDVulkanBackend; "LIBRARY_SEARCH_PATHS[sdk=appletvos*]" = "$(SRCROOT)/Vendor/MoltenVK/tvos"; "LIBRARY_SEARCH_PATHS[sdk=appletvsimulator*]" = "$(SRCROOT)/Vendor/MoltenVK/tvossim"; OTHER_LDFLAGS = "-lc++ -lMoltenVK -framework Foundation -framework Metal -framework QuartzCore -framework CoreGraphics -framework UIKit -framework IOSurface";}; name = Release; };
+		967DE5DAE8F9C3546488D3FD = {isa = XCBuildConfiguration; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = ""; DEAD_CODE_STRIPPING = NO; INFOPLIST_FILE = "Config/Info.plist"; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks"; "LIBRARY_SEARCH_PATHS[sdk=appletvos*]" = "$(SRCROOT)/Vendor/tvos/lib $(SRCROOT)/Vendor/Mono/tvos"; "LIBRARY_SEARCH_PATHS[sdk=appletvsimulator*]" = "$(SRCROOT)/Vendor/tvossim/lib $(SRCROOT)/Vendor/Mono/tvossim"; "OTHER_LDFLAGS[sdk=appletvos*]" = "-lc++ -liconv -lz -lzstd -llzma -Wl,-export_dynamic -Wl,-force_load,$(SRCROOT)/Vendor/tvos/lib/libSDL3.a -Wl,-force_load,$(SRCROOT)/Vendor/tvos/lib/libFNA3D.a -Wl,-force_load,$(SRCROOT)/Vendor/tvos/lib/libFAudio.a -lmojoshader $(SRCROOT)/Vendor/Mono/tvos/libmonosgen-2.0.a $(SRCROOT)/Vendor/Mono/tvos/libSystem.Private.CoreLib.dll.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvos/libSystem.Native.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvos/libSystem.IO.Compression.Native.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvos/libSystem.Globalization.Native.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvos/libSystem.Security.Cryptography.Native.Apple.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvos/libbrotlicommon.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvos/libbrotlidec.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvos/libbrotlienc.a -licucore -lmono-component-marshal-ilgen-static -lmono-component-hot_reload-stub-static -lmono-component-diagnostics_tracing-stub-static -lmono-component-debugger-stub-static -framework AudioToolbox -framework AVFoundation -framework CoreAudio -framework CoreBluetooth -framework CoreGraphics -framework CoreHaptics -framework CoreImage -framework GameController -framework Metal -framework Network -framework QuartzCore -framework Security -framework UIKit -framework UserNotifications"; "OTHER_LDFLAGS[sdk=appletvsimulator*]" = "-lc++ -liconv -lz -lzstd -llzma -Wl,-export_dynamic -Wl,-force_load,$(SRCROOT)/Vendor/tvossim/lib/libSDL3.a -Wl,-force_load,$(SRCROOT)/Vendor/tvossim/lib/libFNA3D.a -Wl,-force_load,$(SRCROOT)/Vendor/tvossim/lib/libFAudio.a -lmojoshader $(SRCROOT)/Vendor/Mono/tvossim/libmonosgen-2.0.a $(SRCROOT)/Vendor/Mono/tvossim/libSystem.Private.CoreLib.dll.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvossim/libSystem.Native.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvossim/libSystem.IO.Compression.Native.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvossim/libSystem.Globalization.Native.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvossim/libSystem.Security.Cryptography.Native.Apple.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvossim/libbrotlicommon.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvossim/libbrotlidec.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvossim/libbrotlienc.a -licucore -lmono-component-marshal-ilgen-static -lmono-component-hot_reload-stub-static -lmono-component-diagnostics_tracing-stub-static -lmono-component-debugger-stub-static -framework AudioToolbox -framework AVFoundation -framework CoreAudio -framework CoreBluetooth -framework CoreGraphics -framework CoreHaptics -framework CoreImage -framework GameController -framework Metal -framework Network -framework QuartzCore -framework Security -framework UIKit -framework UserNotifications"; PRODUCT_BUNDLE_IDENTIFIER = com.droiddeck.appletv; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_OBJC_BRIDGING_HEADER = "Sources/Bridge/DroidDeckTV-Bridging-Header.h"; CLANG_ENABLE_OBJC_ARC = YES;}; name = Debug; };
+		70A5F3AAC43D0790B57ED51A = {isa = XCBuildConfiguration; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = ""; DEAD_CODE_STRIPPING = NO; INFOPLIST_FILE = "Config/Info.plist"; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks"; "LIBRARY_SEARCH_PATHS[sdk=appletvos*]" = "$(SRCROOT)/Vendor/tvos/lib $(SRCROOT)/Vendor/Mono/tvos"; "LIBRARY_SEARCH_PATHS[sdk=appletvsimulator*]" = "$(SRCROOT)/Vendor/tvossim/lib $(SRCROOT)/Vendor/Mono/tvossim"; "OTHER_LDFLAGS[sdk=appletvos*]" = "-lc++ -liconv -lz -lzstd -llzma -Wl,-export_dynamic -Wl,-force_load,$(SRCROOT)/Vendor/tvos/lib/libSDL3.a -Wl,-force_load,$(SRCROOT)/Vendor/tvos/lib/libFNA3D.a -Wl,-force_load,$(SRCROOT)/Vendor/tvos/lib/libFAudio.a -lmojoshader $(SRCROOT)/Vendor/Mono/tvos/libmonosgen-2.0.a $(SRCROOT)/Vendor/Mono/tvos/libSystem.Private.CoreLib.dll.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvos/libSystem.Native.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvos/libSystem.IO.Compression.Native.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvos/libSystem.Globalization.Native.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvos/libSystem.Security.Cryptography.Native.Apple.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvos/libbrotlicommon.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvos/libbrotlidec.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvos/libbrotlienc.a -licucore -lmono-component-marshal-ilgen-static -lmono-component-hot_reload-stub-static -lmono-component-diagnostics_tracing-stub-static -lmono-component-debugger-stub-static -framework AudioToolbox -framework AVFoundation -framework CoreAudio -framework CoreBluetooth -framework CoreGraphics -framework CoreHaptics -framework CoreImage -framework GameController -framework Metal -framework Network -framework QuartzCore -framework Security -framework UIKit -framework UserNotifications"; "OTHER_LDFLAGS[sdk=appletvsimulator*]" = "-lc++ -liconv -lz -lzstd -llzma -Wl,-export_dynamic -Wl,-force_load,$(SRCROOT)/Vendor/tvossim/lib/libSDL3.a -Wl,-force_load,$(SRCROOT)/Vendor/tvossim/lib/libFNA3D.a -Wl,-force_load,$(SRCROOT)/Vendor/tvossim/lib/libFAudio.a -lmojoshader $(SRCROOT)/Vendor/Mono/tvossim/libmonosgen-2.0.a $(SRCROOT)/Vendor/Mono/tvossim/libSystem.Private.CoreLib.dll.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvossim/libSystem.Native.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvossim/libSystem.IO.Compression.Native.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvossim/libSystem.Globalization.Native.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvossim/libSystem.Security.Cryptography.Native.Apple.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvossim/libbrotlicommon.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvossim/libbrotlidec.a -Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvossim/libbrotlienc.a -licucore -lmono-component-marshal-ilgen-static -lmono-component-hot_reload-stub-static -lmono-component-diagnostics_tracing-stub-static -lmono-component-debugger-stub-static -framework AudioToolbox -framework AVFoundation -framework CoreAudio -framework CoreBluetooth -framework CoreGraphics -framework CoreHaptics -framework CoreImage -framework GameController -framework Metal -framework Network -framework QuartzCore -framework Security -framework UIKit -framework UserNotifications"; PRODUCT_BUNDLE_IDENTIFIER = com.droiddeck.appletv; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_OBJC_BRIDGING_HEADER = "Sources/Bridge/DroidDeckTV-Bridging-Header.h"; CLANG_ENABLE_OBJC_ARC = YES;}; name = Release; };
+		616BE68C55EDB13288068B2F = {isa = XCBuildConfiguration; buildSettings = {BUNDLE_LOADER = "$(TEST_HOST)"; INFOPLIST_FILE = "Config/Tests-Info.plist"; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks"; PRODUCT_BUNDLE_IDENTIFIER = com.droiddeck.appletv.tests; PRODUCT_NAME = "$(TARGET_NAME)"; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DroidDeckTV.app/DroidDeckTV"; OTHER_LDFLAGS = "-lc++";}; name = Debug; };
+		E78E6D81968C56020FDC7FF2 = {isa = XCBuildConfiguration; buildSettings = {BUNDLE_LOADER = "$(TEST_HOST)"; INFOPLIST_FILE = "Config/Tests-Info.plist"; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks"; PRODUCT_BUNDLE_IDENTIFIER = com.droiddeck.appletv.tests; PRODUCT_NAME = "$(TARGET_NAME)"; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DroidDeckTV.app/DroidDeckTV"; OTHER_LDFLAGS = "-lc++";}; name = Release; };
 /* End XCBuildConfiguration section */
-
 /* Begin XCConfigurationList section */
-		23746EFE221170E24101FE05 /* Build configuration list for PBXNativeTarget "DroidDeckTV" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				967DE5DAE8F9C3546488D3FD /* Debug */,
-				70A5F3AAC43D0790B57ED51A /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		3D29D9F3A882C4202964FB56 /* Build configuration list for PBXProject "DroidDeckTV" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				855D4B0C75ECD556474FD8F5 /* Debug */,
-				4E74312DBBD620AE1CB5D771 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		48751F087EE6031B0313610C /* Build configuration list for PBXNativeTarget "DroidDeckTVTests" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				616BE68C55EDB13288068B2F /* Debug */,
-				E78E6D81968C56020FDC7FF2 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		ACC89ECD0D462026582587EA /* Build configuration list for PBXNativeTarget "DDOpenGLBackend" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				2050EB4B9190906148FED498 /* Debug */,
-				A4C06C14E27393BDAB5DB11F /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		E3BBE9AA50DC715A623BC754 /* Build configuration list for PBXNativeTarget "DDVulkanBackend" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				1F6C6A7E14BA283E88A56666 /* Debug */,
-				4A0D5DF2804D65DD3F0E9962 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		FAADF58F2AF13FC306C64705 /* Build configuration list for PBXNativeTarget "DDRuntimeCore" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				4A2B3AE138ED87191FE66737 /* Debug */,
-				7C478B38F189223EA4276569 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
+		3D29D9F3A882C4202964FB56 = {isa = XCConfigurationList; buildConfigurations = (855D4B0C75ECD556474FD8F5, 4E74312DBBD620AE1CB5D771); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		FAADF58F2AF13FC306C64705 = {isa = XCConfigurationList; buildConfigurations = (4A2B3AE138ED87191FE66737, 7C478B38F189223EA4276569); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		ACC89ECD0D462026582587EA = {isa = XCConfigurationList; buildConfigurations = (2050EB4B9190906148FED498, A4C06C14E27393BDAB5DB11F); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		E3BBE9AA50DC715A623BC754 = {isa = XCConfigurationList; buildConfigurations = (1F6C6A7E14BA283E88A56666, 4A0D5DF2804D65DD3F0E9962); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		23746EFE221170E24101FE05 = {isa = XCConfigurationList; buildConfigurations = (967DE5DAE8F9C3546488D3FD, 70A5F3AAC43D0790B57ED51A); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		48751F087EE6031B0313610C = {isa = XCConfigurationList; buildConfigurations = (616BE68C55EDB13288068B2F, E78E6D81968C56020FDC7FF2); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 	};
-	rootObject = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+	rootObject = 98F54143AB4E86B28C3AFEE0;
 }

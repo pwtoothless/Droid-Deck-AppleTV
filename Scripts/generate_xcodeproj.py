@@ -3,7 +3,6 @@
 
 from pathlib import Path
 import hashlib
-import os
 
 ROOT = Path(__file__).resolve().parent.parent
 PROJ_DIR = ROOT / "DroidDeckTV.xcodeproj"
@@ -25,10 +24,12 @@ def main() -> None:
     runtime_c_cpp = sorted(
         [str(p.relative_to(ROOT)) for p in (ROOT / "Runtime").rglob("*.c")]
         + [str(p.relative_to(ROOT)) for p in (ROOT / "Runtime").rglob("*.cpp")]
+        + [str(p.relative_to(ROOT)) for p in (ROOT / "Runtime").rglob("*.mm")]
     )
     gl_files = ["Frameworks/DDOpenGLBackend/DDOpenGLBackend.mm"]
     vk_files = ["Frameworks/DDVulkanBackend/DDVulkanBackend.mm"]
     test_files = ["Tests/DroidDeckTVTests/RuntimeAndSteamTests.swift"]
+    bcl_folder = "Vendor/Mono/bcl"
 
     all_files = (
         swift_app_files
@@ -45,9 +46,8 @@ def main() -> None:
         ]
     )
 
-    file_refs = {}
-    for rel in all_files:
-        file_refs[rel] = oid(f"fileref:{rel}")
+    file_refs = {rel: oid(f"fileref:{rel}") for rel in all_files}
+    file_refs[bcl_folder] = oid(f"fileref:{bcl_folder}")
 
     products = {
         "DroidDeckTV.app": oid("product:DroidDeckTV.app"),
@@ -66,7 +66,6 @@ def main() -> None:
         build_files.append(f"\t\t{bid} = {{isa = PBXBuildFile; fileRef = {ref};{settings} }};")
         return bid
 
-    # Build files per target
     rt_srcs = [add_bf("DDRuntimeCore", r) for r in runtime_c_cpp]
     gl_srcs = [add_bf("DDOpenGLBackend", r) for r in gl_files]
     vk_srcs = [add_bf("DDVulkanBackend", r) for r in vk_files]
@@ -74,24 +73,23 @@ def main() -> None:
     test_srcs = [add_bf("DroidDeckTVTests", r) for r in test_files]
 
     app_link_rt = add_bf("DroidDeckTV:link", "libDDRuntimeCore.a", is_product=True)
-    # Embed OpenGL & Vulkan frameworks WITHOUT linking them so dlopen loads exclusively on demand.
     embed_gl = add_bf("DroidDeckTV:embed", "DDOpenGLBackend.framework", is_product=True, attrs="CodeSignOnCopy, RemoveHeadersOnCopy")
     embed_vk = add_bf("DroidDeckTV:embed", "DDVulkanBackend.framework", is_product=True, attrs="CodeSignOnCopy, RemoveHeadersOnCopy")
+    copy_bcl = add_bf("DroidDeckTV:bcl", bcl_folder)
     test_link_rt = add_bf("DroidDeckTVTests:link", "libDDRuntimeCore.a", is_product=True)
 
-    lines = []
-    lines.append("// !$*UTF8*$!")
-    lines.append("{")
-    lines.append("\tarchiveVersion = 1;")
-    lines.append("\tclasses = {};")
-    lines.append("\tobjectVersion = 56;")
-    lines.append("\tobjects = {")
+    lines = [
+        "// !$*UTF8*$!",
+        "{",
+        "\tarchiveVersion = 1;",
+        "\tclasses = {};",
+        "\tobjectVersion = 56;",
+        "\tobjects = {",
+        "/* Begin PBXBuildFile section */",
+        *build_files,
+        "/* End PBXBuildFile section */",
+    ]
 
-    lines.append("/* Begin PBXBuildFile section */")
-    lines.extend(build_files)
-    lines.append("/* End PBXBuildFile section */")
-
-    # ContainerItemProxy & TargetDependency
     proxies = []
     deps = []
 
@@ -126,18 +124,26 @@ def main() -> None:
     lines.extend(proxies)
     lines.append("/* End PBXContainerItemProxy section */")
 
-    # CopyFiles (Embed Frameworks)
     embed_phase_id = oid("phase:DroidDeckTV:embedFrameworks")
+    bcl_phase_id = oid("phase:DroidDeckTV:copyBCL")
     lines.append("/* Begin PBXCopyFilesBuildPhase section */")
     lines.append(
         f"\t\t{embed_phase_id} = {{isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; "
         f"dstPath = \"\"; dstSubfolderSpec = 10; files = ({embed_gl}, {embed_vk}); name = \"Embed Frameworks\"; runOnlyForDeploymentPostprocessing = 0; }};"
     )
+    lines.append(
+        f"\t\t{bcl_phase_id} = {{isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; "
+        f"dstPath = \"MonoBCL\"; dstSubfolderSpec = 7; files = ({copy_bcl}); name = \"Copy Mono BCL\"; runOnlyForDeploymentPostprocessing = 0; }};"
+    )
     lines.append("/* End PBXCopyFilesBuildPhase section */")
 
-    # FileReference
     lines.append("/* Begin PBXFileReference section */")
     for rel, fid in file_refs.items():
+        if rel == bcl_folder:
+            lines.append(
+                f"\t\t{fid} = {{isa = PBXFileReference; lastKnownFileType = folder; path = \"{rel}\"; sourceTree = \"<group>\"; }};"
+            )
+            continue
         ext = Path(rel).suffix
         ftype = {
             ".swift": "sourcecode.swift",
@@ -157,7 +163,6 @@ def main() -> None:
     lines.append(f"\t\t{products['DroidDeckTVTests.xctest']} = {{isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DroidDeckTVTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; }};")
     lines.append("/* End PBXFileReference section */")
 
-    # Frameworks build phases
     fw_app = oid("phase:fw:app")
     fw_test = oid("phase:fw:test")
     fw_gl = oid("phase:fw:gl")
@@ -169,17 +174,15 @@ def main() -> None:
     lines.append(f"\t\t{fw_vk} = {{isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; }};")
     lines.append("/* End PBXFrameworksBuildPhase section */")
 
-    # Groups
     g_root = oid("group:root")
     g_products = oid("group:products")
-    src_refs = ", ".join(file_refs[r] for r in all_files)
+    src_refs = ", ".join(file_refs[r] for r in list(all_files) + [bcl_folder])
     prod_refs = ", ".join(products.values())
     lines.append("/* Begin PBXGroup section */")
     lines.append(f"\t\t{g_root} = {{isa = PBXGroup; children = ({src_refs}, {g_products}); sourceTree = \"<group>\"; }};")
     lines.append(f"\t\t{g_products} = {{isa = PBXGroup; children = ({prod_refs}); name = Products; sourceTree = \"<group>\"; }};")
     lines.append("/* End PBXGroup section */")
 
-    # Sources build phases
     s_rt = oid("phase:src:rt")
     s_gl = oid("phase:src:gl")
     s_vk = oid("phase:src:vk")
@@ -193,7 +196,6 @@ def main() -> None:
     lines.append(f"\t\t{s_test} = {{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ({', '.join(test_srcs)}); runOnlyForDeploymentPostprocessing = 0; }};")
     lines.append("/* End PBXSourcesBuildPhase section */")
 
-    # NativeTargets
     cl_proj = oid("cfglist:project")
     cl_rt = oid("cfglist:rt")
     cl_gl = oid("cfglist:gl")
@@ -205,15 +207,15 @@ def main() -> None:
     lines.append(f"\t\t{t_rt} = {{isa = PBXNativeTarget; buildConfigurationList = {cl_rt}; buildPhases = ({s_rt}); buildRules = (); dependencies = (); name = DDRuntimeCore; productName = DDRuntimeCore; productReference = {products['libDDRuntimeCore.a']}; productType = \"com.apple.product-type.library.static\"; }};")
     lines.append(f"\t\t{t_gl} = {{isa = PBXNativeTarget; buildConfigurationList = {cl_gl}; buildPhases = ({s_gl}, {fw_gl}); buildRules = (); dependencies = (); name = DDOpenGLBackend; productName = DDOpenGLBackend; productReference = {products['DDOpenGLBackend.framework']}; productType = \"com.apple.product-type.framework\"; }};")
     lines.append(f"\t\t{t_vk} = {{isa = PBXNativeTarget; buildConfigurationList = {cl_vk}; buildPhases = ({s_vk}, {fw_vk}); buildRules = (); dependencies = (); name = DDVulkanBackend; productName = DDVulkanBackend; productReference = {products['DDVulkanBackend.framework']}; productType = \"com.apple.product-type.framework\"; }};")
-    lines.append(f"\t\t{t_app} = {{isa = PBXNativeTarget; buildConfigurationList = {cl_app}; buildPhases = ({s_app}, {fw_app}, {embed_phase_id}); buildRules = (); dependencies = ({', '.join(app_deps)}); name = DroidDeckTV; productName = DroidDeckTV; productReference = {products['DroidDeckTV.app']}; productType = \"com.apple.product-type.application\"; }};")
+    lines.append(f"\t\t{t_app} = {{isa = PBXNativeTarget; buildConfigurationList = {cl_app}; buildPhases = ({s_app}, {fw_app}, {embed_phase_id}, {bcl_phase_id}); buildRules = (); dependencies = ({', '.join(app_deps)}); name = DroidDeckTV; productName = DroidDeckTV; productReference = {products['DroidDeckTV.app']}; productType = \"com.apple.product-type.application\"; }};")
     lines.append(f"\t\t{t_test} = {{isa = PBXNativeTarget; buildConfigurationList = {cl_test}; buildPhases = ({s_test}, {fw_test}); buildRules = (); dependencies = ({', '.join(test_deps)}); name = DroidDeckTVTests; productName = DroidDeckTVTests; productReference = {products['DroidDeckTVTests.xctest']}; productType = \"com.apple.product-type.bundle.unit-test\"; }};")
     lines.append("/* End PBXNativeTarget section */")
 
     target_attrs = (
-        f"{t_app} = {{ProvisioningStyle = Automatic; }}; "
-        f"{t_gl} = {{ProvisioningStyle = Automatic; }}; "
-        f"{t_vk} = {{ProvisioningStyle = Automatic; }}; "
-        f"{t_test} = {{ProvisioningStyle = Automatic; TestTargetID = {t_app}; }};"
+        f"{t_app} = {{DevelopmentTeam = K8LZ9X4DR7; ProvisioningStyle = Automatic; }}; "
+        f"{t_gl} = {{DevelopmentTeam = K8LZ9X4DR7; ProvisioningStyle = Automatic; }}; "
+        f"{t_vk} = {{DevelopmentTeam = K8LZ9X4DR7; ProvisioningStyle = Automatic; }}; "
+        f"{t_test} = {{DevelopmentTeam = K8LZ9X4DR7; ProvisioningStyle = Automatic; TestTargetID = {t_app}; }};"
     )
     lines.append("/* Begin PBXProject section */")
     lines.append(
@@ -228,7 +230,6 @@ def main() -> None:
     lines.extend(deps)
     lines.append("/* End PBXTargetDependency section */")
 
-    # Build configurations
     cfg_blocks = []
     cfg_lists = []
 
@@ -256,39 +257,88 @@ def main() -> None:
         "(\"$(SRCROOT)/Runtime/DDFEXInterpreter/include\", "
         "\"$(SRCROOT)/Runtime/DDWineDarwin/include\", "
         "\"$(SRCROOT)/Runtime/DDGraphicsLoader/include\", "
-        "\"$(SRCROOT)/Sources/Bridge\")"
+        "\"$(SRCROOT)/Runtime/DDMonoHost/include\", "
+        "\"$(SRCROOT)/Sources/Bridge\", "
+        "\"$(SRCROOT)/Vendor/include\", "
+        "\"$(SRCROOT)/Vendor/Mono/tvos/include/mono-2.0\")"
     )
 
     add_cfg_pair("project", cl_proj, {
         "SDKROOT": "appletvos",
         "SUPPORTED_PLATFORMS": "\"appletvos appletvsimulator\"",
+        "\"ARCHS[sdk=appletvsimulator*]\"": "arm64",
         "TVOS_DEPLOYMENT_TARGET": "17.0",
         "SWIFT_VERSION": "5.0",
         "CLANG_CXX_LANGUAGE_STANDARD": "\"gnu++20\"",
         "CODE_SIGN_STYLE": "Automatic",
+        "DEVELOPMENT_TEAM": "K8LZ9X4DR7",
         "\"CODE_SIGN_IDENTITY[sdk=appletvos*]\"": "\"Apple Development\"",
+        "DEAD_CODE_STRIPPING": "YES",
         "HEADER_SEARCH_PATHS": header_paths,
     })
     add_cfg_pair("rt", cl_rt, {
         "PRODUCT_NAME": "\"$(TARGET_NAME)\"",
         "SKIP_INSTALL": "YES",
     })
+
     fw_base = {
         "DEFINES_MODULE": "YES",
         "INFOPLIST_FILE": "\"Config/Framework-Info.plist\"",
         "GENERATE_INFOPLIST_FILE": "NO",
         "LD_RUNPATH_SEARCH_PATHS": "\"$(inherited) @executable_path/Frameworks @loader_path/Frameworks\"",
-        "OTHER_LDFLAGS": "\"-framework Foundation -framework Metal -framework QuartzCore\"",
         "CLANG_ENABLE_OBJC_ARC": "YES",
         "SKIP_INSTALL": "YES",
     }
-    add_cfg_pair("gl", cl_gl, {**fw_base, "PRODUCT_BUNDLE_IDENTIFIER": "com.droiddeck.appletv.openglbackend", "PRODUCT_NAME": "DDOpenGLBackend"})
-    add_cfg_pair("vk", cl_vk, {**fw_base, "PRODUCT_BUNDLE_IDENTIFIER": "com.droiddeck.appletv.vulkanbackend", "PRODUCT_NAME": "DDVulkanBackend"})
+    add_cfg_pair("gl", cl_gl, {
+        **fw_base,
+        "PRODUCT_BUNDLE_IDENTIFIER": "com.droiddeck.appletv.openglbackend",
+        "PRODUCT_NAME": "DDOpenGLBackend",
+        "\"LIBRARY_SEARCH_PATHS[sdk=appletvos*]\"": "\"$(SRCROOT)/Vendor/tvos/lib\"",
+        "\"LIBRARY_SEARCH_PATHS[sdk=appletvsimulator*]\"": "\"$(SRCROOT)/Vendor/tvossim/lib\"",
+        "OTHER_LDFLAGS": "\"-lc++ -lGL -lMetalANGLE_static_tvos -framework Foundation -framework Metal -framework QuartzCore -framework CoreGraphics -framework UIKit -framework IOSurface -framework OpenGLES\"",
+    })
+    add_cfg_pair("vk", cl_vk, {
+        **fw_base,
+        "PRODUCT_BUNDLE_IDENTIFIER": "com.droiddeck.appletv.vulkanbackend",
+        "PRODUCT_NAME": "DDVulkanBackend",
+        "\"LIBRARY_SEARCH_PATHS[sdk=appletvos*]\"": "\"$(SRCROOT)/Vendor/MoltenVK/tvos\"",
+        "\"LIBRARY_SEARCH_PATHS[sdk=appletvsimulator*]\"": "\"$(SRCROOT)/Vendor/MoltenVK/tvossim\"",
+        "OTHER_LDFLAGS": "\"-lc++ -lMoltenVK -framework Foundation -framework Metal -framework QuartzCore -framework CoreGraphics -framework UIKit -framework IOSurface\"",
+    })
+
+    app_ldflags_tvos = (
+        "\"-lc++ -liconv -lz -lzstd -llzma -Wl,-export_dynamic "
+        "-Wl,-force_load,$(SRCROOT)/Vendor/tvos/lib/libSDL3.a "
+        "-Wl,-force_load,$(SRCROOT)/Vendor/tvos/lib/libFNA3D.a "
+        "-Wl,-force_load,$(SRCROOT)/Vendor/tvos/lib/libFAudio.a "
+        "-lmojoshader "
+        "$(SRCROOT)/Vendor/Mono/tvos/libmonosgen-2.0.a "
+        "$(SRCROOT)/Vendor/Mono/tvos/libSystem.Private.CoreLib.dll.a "
+        "-Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvos/libSystem.Native.a "
+        "-Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvos/libSystem.IO.Compression.Native.a "
+        "-Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvos/libSystem.Globalization.Native.a "
+        "-Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvos/libSystem.Security.Cryptography.Native.Apple.a "
+        "-Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvos/libbrotlicommon.a "
+        "-Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvos/libbrotlidec.a "
+        "-Wl,-force_load,$(SRCROOT)/Vendor/Mono/tvos/libbrotlienc.a "
+        "-licucore "
+        "-lmono-component-marshal-ilgen-static -lmono-component-hot_reload-stub-static "
+        "-lmono-component-diagnostics_tracing-stub-static -lmono-component-debugger-stub-static "
+        "-framework AudioToolbox -framework AVFoundation -framework CoreAudio -framework CoreBluetooth -framework CoreGraphics "
+        "-framework CoreHaptics -framework CoreImage -framework GameController -framework Metal "
+        "-framework Network -framework QuartzCore -framework Security -framework UIKit -framework UserNotifications\""
+    )
+    app_ldflags_sim = app_ldflags_tvos.replace("/Vendor/tvos/lib/", "/Vendor/tvossim/lib/").replace("/Vendor/Mono/tvos/", "/Vendor/Mono/tvossim/")
+
     add_cfg_pair("app", cl_app, {
         "ASSETCATALOG_COMPILER_APPICON_NAME": "\"\"",
+        "DEAD_CODE_STRIPPING": "NO",
         "INFOPLIST_FILE": "\"Config/Info.plist\"",
         "LD_RUNPATH_SEARCH_PATHS": "\"$(inherited) @executable_path/Frameworks\"",
-        "OTHER_LDFLAGS": "\"-lc++ -framework GameController -framework Metal -framework QuartzCore -framework Security -framework CoreImage\"",
+        "\"LIBRARY_SEARCH_PATHS[sdk=appletvos*]\"": "\"$(SRCROOT)/Vendor/tvos/lib $(SRCROOT)/Vendor/Mono/tvos\"",
+        "\"LIBRARY_SEARCH_PATHS[sdk=appletvsimulator*]\"": "\"$(SRCROOT)/Vendor/tvossim/lib $(SRCROOT)/Vendor/Mono/tvossim\"",
+        "\"OTHER_LDFLAGS[sdk=appletvos*]\"": app_ldflags_tvos,
+        "\"OTHER_LDFLAGS[sdk=appletvsimulator*]\"": app_ldflags_sim,
         "PRODUCT_BUNDLE_IDENTIFIER": "com.droiddeck.appletv",
         "PRODUCT_NAME": "\"$(TARGET_NAME)\"",
         "SWIFT_OBJC_BRIDGING_HEADER": "\"Sources/Bridge/DroidDeckTV-Bridging-Header.h\"",
@@ -310,14 +360,12 @@ def main() -> None:
     lines.append("/* Begin XCConfigurationList section */")
     lines.extend(cfg_lists)
     lines.append("/* End XCConfigurationList section */")
-
     lines.append("\t};")
     lines.append(f"\trootObject = {oid('project')};")
     lines.append("}")
 
     (PROJ_DIR / "project.pbxproj").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    # Shared scheme so xcodebuild works seamlessly.
     scheme_dir = PROJ_DIR / "xcshareddata/xcschemes"
     scheme_dir.mkdir(parents=True, exist_ok=True)
     scheme_xml = f"""<?xml version="1.0" encoding="UTF-8"?>

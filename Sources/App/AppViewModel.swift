@@ -7,6 +7,7 @@ import SwiftUI
 final class AppViewModel: ObservableObject {
     enum Tab: String, CaseIterable, Identifiable {
         case library = "Library"
+        case hostStorage = "Host Storage"
         case runtimeLab = "Runtime Lab"
         case account = "Steam Account"
 
@@ -28,28 +29,273 @@ final class AppViewModel: ObservableObject {
     @Published var residentMemoryMB: Double = 0
     @Published var connectedControllerName: String = "Siri Remote"
     @Published var lastLaunchLog: String = "Ready"
+    @Published var launchErrorMessage: String?
+    @Published var downloadProgress: DepotDownloadState?
+    @Published var transferServerURL: String?
+    @Published var lastTransferEvent: String = ""
+
+    // LAN Host Connector state (persists games & saves off-device on Windows/Linux/Mac)
+    @Published var connectorAddressInput: String = ""
+    @Published var connectedHostHealth: ConnectorHealth?
+    @Published var discoveredHosts: [ConnectorHost] = []
+    @Published var isDiscoveringHosts = false
+    @Published var connectorStatusMessage: String = "Not connected to a Windows/Linux/Mac host"
+    @Published var remoteGamesByAppID: [UInt32: ConnectorRemoteGame] = [:]
+
+    private static let connectorURLDefaultsKey = "droiddeck.connector.url"
 
     private let authService = SteamAuthService()
     private let cmClient = SteamCMClient()
     private let downloader = SteamCDNDownloader()
+    private let connectorClient = ConnectorClient()
+    private var transferServer: LocalTransferServer?
     let runtimeBridge: DDRuntimeBridge
 
     private var qrPollTask: Task<Void, Never>?
     private var memoryTimer: Timer?
 
+    var connectedHostURL: URL? {
+        guard connectedHostHealth != nil else { return nil }
+        return Self.normalizedConnectorURL(from: connectorAddressInput)
+    }
+
     init() {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSTemporaryDirectory())
-        self.runtimeBridge = DDRuntimeBridge(sandboxRoot: appSupport.path)
-        self.runtimeBridge.mapDrivePrefix("C:\\SteamLibrary", toDarwinPath: appSupport.appendingPathComponent("SteamLibrary").path)
+        let storageRoot = (try? SteamCDNDownloader.containerStorageRootURL())
+            ?? FileManager.default.temporaryDirectory
+        self.runtimeBridge = DDRuntimeBridge(sandboxRoot: storageRoot.path)
+        self.runtimeBridge.mapDrivePrefix("C:\\SteamLibrary", toDarwinPath: storageRoot.appendingPathComponent("SteamLibrary").path)
+        if let savedURL = UserDefaults.standard.string(forKey: Self.connectorURLDefaultsKey) {
+            self.connectorAddressInput = savedURL
+        }
         setupControllers()
         startMemoryPolling()
-        Task { await restoreSavedSession() }
+        Task {
+            await refreshInstalledStatuses()
+            await connectSavedOrDiscoveredHost()
+            await restoreSavedSession()
+        }
     }
 
     deinit {
         qrPollTask?.cancel()
         memoryTimer?.invalidate()
+        transferServer?.stop()
+    }
+
+    func refreshInstalledStatuses() async {
+        // Merge any games hosted on the connected Windows/Linux/Mac Connector.
+        for (appID, remote) in remoteGamesByAppID {
+            if let idx = games.firstIndex(where: { $0.appID == appID }) {
+                games[idx].isAvailableOnHost = true
+                games[idx].remoteHostSource = remote.source
+                if games[idx].executableRelativePath == nil {
+                    games[idx].executableRelativePath = remote.executableRelativePath
+                }
+                if games[idx].detectedAPI == .unknown {
+                    let mapped = remote.toSteamGame()
+                    games[idx].detectedAPI = mapped.detectedAPI
+                    games[idx].isDotNetCLR = games[idx].isDotNetCLR || mapped.isDotNetCLR
+                }
+            } else {
+                games.append(remote.toSteamGame())
+            }
+        }
+
+        for idx in games.indices {
+            let appID = games[idx].appID
+            games[idx].isAvailableOnHost = remoteGamesByAppID[appID] != nil
+            games[idx].remoteHostSource = remoteGamesByAppID[appID]?.source
+
+            let installed = await downloader.isGameInstalled(games[idx])
+            games[idx].isInstalled = installed
+            if installed, let report = await downloader.inspectInstalledExecutable(for: games[idx]) {
+                games[idx].detectedAPI = report.detectedAPI
+                games[idx].isDotNetCLR = report.isDotNetCLR
+            }
+        }
+        if let sel = selectedGame, let updated = games.first(where: { $0.appID == sel.appID }) {
+            selectedGame = updated
+        }
+    }
+
+    nonisolated static func normalizedConnectorURL(from raw: String) -> URL? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let withScheme = trimmed.contains("://") ? trimmed : "http://\(trimmed)"
+        guard var comps = URLComponents(string: withScheme) else { return nil }
+        if comps.port == nil {
+            comps.port = 8765
+        }
+        return comps.url
+    }
+
+    func discoverConnectors() async {
+        isDiscoveringHosts = true
+        defer { isDiscoveringHosts = false }
+        let hosts = await ConnectorDiscovery.discoverHosts(timeoutSeconds: 1.4)
+        discoveredHosts = hosts
+        if connectedHostHealth == nil, hosts.count == 1, let only = hosts.first, let url = only.baseURL {
+            await connectToHost(urlString: url.absoluteString)
+        } else if hosts.isEmpty && connectedHostHealth == nil {
+            connectorStatusMessage = "No Connector auto-discovered. Start DroidDeck Connector on your PC/Mac or enter its LAN IP."
+        }
+    }
+
+    func connectSavedOrDiscoveredHost() async {
+        if let url = Self.normalizedConnectorURL(from: connectorAddressInput) {
+            await connectToHost(urlString: url.absoluteString)
+        } else {
+            await discoverConnectors()
+        }
+    }
+
+    func connectToHost(urlString: String) async {
+        guard let url = Self.normalizedConnectorURL(from: urlString) else {
+            connectorStatusMessage = "Invalid host address (expected IP or IP:8765)"
+            return
+        }
+        connectorAddressInput = url.absoluteString
+        do {
+            let health = try await connectorClient.fetchHealth(baseURL: url)
+            connectedHostHealth = health
+            UserDefaults.standard.set(url.absoluteString, forKey: Self.connectorURLDefaultsKey)
+            connectorStatusMessage = "Connected to \(health.hostName) (\(health.platform)) · \(health.gameCount) game(s)"
+            await refreshRemoteGames()
+        } catch {
+            connectedHostHealth = nil
+            remoteGamesByAppID = [:]
+            connectorStatusMessage = "Connection failed: \(error.localizedDescription)"
+            await refreshInstalledStatuses()
+        }
+    }
+
+    func disconnectHost() async {
+        connectedHostHealth = nil
+        remoteGamesByAppID = [:]
+        connectorStatusMessage = "Disconnected from host"
+        UserDefaults.standard.removeObject(forKey: Self.connectorURLDefaultsKey)
+        await refreshInstalledStatuses()
+    }
+
+    func refreshRemoteGames() async {
+        guard let baseURL = connectedHostURL else { return }
+        do {
+            let remoteList = try await connectorClient.fetchRemoteGames(baseURL: baseURL)
+            var map: [UInt32: ConnectorRemoteGame] = [:]
+            for item in remoteList {
+                map[item.appID] = item
+            }
+            remoteGamesByAppID = map
+            if let health = try? await connectorClient.fetchHealth(baseURL: baseURL) {
+                connectedHostHealth = health
+                connectorStatusMessage = "Connected to \(health.hostName) (\(health.platform)) · \(remoteList.count) game(s)"
+            }
+            await refreshInstalledStatuses()
+        } catch {
+            connectorStatusMessage = "Failed to refresh host games: \(error.localizedDescription)"
+        }
+    }
+
+    func installGame(_ game: SteamGame) {
+        if let hostURL = connectedHostURL {
+            installGameOnHost(game, hostURL: hostURL)
+        } else {
+            installLocallyInCache(game)
+        }
+    }
+
+    func installGameOnHost(_ game: SteamGame, hostURL: URL) {
+        lastError = nil
+        downloadProgress = DepotDownloadState(appID: game.appID, phase: "Sending Steam install job to host...")
+        Task {
+            do {
+                if let saved = await authService.loadSavedCredentials() {
+                    _ = try? await cmClient.connectIfNeeded(account: saved.account, refreshToken: saved.refreshToken)
+                }
+                let remote = try await connectorClient.installGameOnHost(
+                    baseURL: hostURL,
+                    appID: game.appID,
+                    preferOS: "linux",
+                    cmClient: cmClient,
+                    onProgress: { [weak self] state in
+                        Task { @MainActor in
+                            self?.downloadProgress = state
+                        }
+                    }
+                )
+                self.remoteGamesByAppID[remote.appID] = remote
+                await self.refreshInstalledStatuses()
+            } catch {
+                self.lastError = error.localizedDescription
+                self.downloadProgress = DepotDownloadState(
+                    appID: game.appID,
+                    phase: "Host Install Failed",
+                    errorMessage: error.localizedDescription
+                )
+            }
+        }
+    }
+
+    func installLocallyInCache(_ game: SteamGame) {
+        lastError = nil
+        downloadProgress = DepotDownloadState(appID: game.appID, phase: "Connecting to Steam CM & preparing download...")
+        Task {
+            do {
+                if let saved = await authService.loadSavedCredentials() {
+                    _ = try? await cmClient.connectIfNeeded(account: saved.account, refreshToken: saved.refreshToken)
+                }
+                let installedGame = try await downloader.installGame(
+                    appID: game.appID,
+                    preferOS: "linux",
+                    cmClient: cmClient,
+                    nativeDecompressor: { decrypted, expectedSize, crc32 in
+                        try DDRuntimeBridge.decompressSteamChunk(
+                            decrypted,
+                            expectedSize: expectedSize,
+                            expectedAdler32: crc32
+                        )
+                    },
+                    onProgress: { [weak self] state in
+                        Task { @MainActor in
+                            self?.downloadProgress = state
+                        }
+                    }
+                )
+                if let idx = self.games.firstIndex(where: { $0.appID == installedGame.appID }) {
+                    self.games[idx] = installedGame
+                }
+                await self.refreshInstalledStatuses()
+            } catch {
+                self.lastError = error.localizedDescription
+                self.downloadProgress = DepotDownloadState(
+                    appID: game.appID,
+                    phase: "Install Failed",
+                    errorMessage: error.localizedDescription
+                )
+            }
+        }
+    }
+
+    func toggleTransferServer() {
+        if let srv = transferServer {
+            srv.stop()
+            transferServer = nil
+            transferServerURL = nil
+            return
+        }
+        let srv = LocalTransferServer { [weak self] gameDir, relPath, bytes in
+            Task { @MainActor in
+                self?.lastTransferEvent = "Received \(gameDir)/\(relPath) (\(bytes) B)"
+                await self?.refreshInstalledStatuses()
+            }
+        }
+        do {
+            let port = try srv.start(port: 8090)
+            transferServer = srv
+            transferServerURL = "http://\(LocalTransferServer.localIPAddress()):\(port)"
+        } catch {
+            lastError = error.localizedDescription
+        }
     }
 
     func restoreSavedSession() async {
@@ -108,6 +354,7 @@ final class AppViewModel: ObservableObject {
         account = nil
         games = [TerrariaTarget.defaultProfile]
         authStatusMessage = "Signed out"
+        await refreshInstalledStatuses()
     }
 
     func connectAndLoadLibrary(account: SteamAccount, refreshToken: String) async {
@@ -121,8 +368,17 @@ final class AppViewModel: ObservableObject {
                 if !merged.contains(where: { $0.appID == TerrariaTarget.appID }) {
                     merged.insert(TerrariaTarget.defaultProfile, at: 0)
                 }
+                // Preserve per-game backend overrides and refresh local + host availability
+                // so reopening the app never resets installed state back to "needs download".
+                let existingOverrides = Dictionary(uniqueKeysWithValues: games.map { ($0.appID, $0.backendOverride) })
+                for idx in merged.indices {
+                    if let savedOverride = existingOverrides[merged[idx].appID] {
+                        merged[idx].backendOverride = savedOverride
+                    }
+                }
                 games = merged
             }
+            await refreshInstalledStatuses()
         } catch {
             lastError = error.localizedDescription
         }
@@ -146,14 +402,106 @@ final class AppViewModel: ObservableObject {
     }
 
     func launchGame(_ game: SteamGame) {
+        launchErrorMessage = nil
+        lastLaunchLog = "Preparing \(game.name)..."
         activeSessionGame = game
     }
 
     func endGameSession() {
+        let closingGame = activeSessionGame
+        let hostURL = connectedHostURL
         runtimeBridge.unloadGraphicsBackend()
         activeBackend = runtimeBridge.activeGraphicsBackend()
         activeSessionGame = nil
         refreshMemoryReading()
+        if let closingGame, let hostURL {
+            Task {
+                await connectorClient.backupSavesToConnector(
+                    baseURL: hostURL,
+                    game: closingGame,
+                    downloader: downloader
+                )
+            }
+        }
+    }
+
+    func runGameOrKernel(for game: SteamGame, layer: CAMetalLayer?) {
+        let selection = bridgeSelection(for: game.effectiveBackend)
+        Task {
+            let localInstalled = await downloader.isGameInstalled(game)
+            if let hostURL = self.connectedHostURL,
+               (game.isAvailableOnHost || !localInstalled) {
+                self.lastLaunchLog = "Syncing missing game files & saves over LAN from host..."
+                do {
+                    try await connectorClient.stageGameAndRestoreSaves(
+                        baseURL: hostURL,
+                        game: game,
+                        downloader: downloader,
+                        onProgress: { [weak self] state in
+                            Task { @MainActor in
+                                self?.downloadProgress = state
+                                self?.lastLaunchLog = state.phase
+                            }
+                        }
+                    )
+                    await self.refreshInstalledStatuses()
+                } catch {
+                    self.lastLaunchLog = "Host LAN sync failed: \(error.localizedDescription)"
+                }
+            }
+
+            if let exeURL = await downloader.resolveExecutableURL(for: game) {
+                self.launchErrorMessage = nil
+                let inspectedCLR = await downloader.inspectInstalledExecutable(for: game)?.isDotNetCLR ?? false
+                let isCLR = game.isDotNetCLR || inspectedCLR
+                if isCLR {
+                    // If the host connection was invalidated (e.g. "Invalidated by remote
+                    // connection" XPC error), don't attempt to launch Mono - the host
+                    // resources are no longer available and this will cause a FailFast.
+                    if self.connectedHostURL == nil {
+                        self.launchErrorMessage = "Host connection lost - cannot launch Mono assembly without host"
+                        self.lastLaunchLog = "Launch cancelled: host connection lost"
+                    } else {
+                        self.lastLaunchLog = "Booting Mono Interpreter + FNA3D for \(exeURL.lastPathComponent)..."
+                        // Use MainActor to ensure SDL2/UIKit initialization runs on the main thread,
+                        // where the CAMetalLayer and UIKit state are available. Using Task.detached
+                        // previously risked FNA/SDL2 initializing on a background thread, which can
+                        // cause crashes related to missing SDL_SetMainReady() or main-thread-only
+                        // UIKit calls.
+                        let outcome = await Task { @MainActor in
+                            self.runtimeBridge.launchDotNetAssembly(
+                                atPath: exeURL.path,
+                                bclDirectory: nil,
+                                backend: selection,
+                                layer: layer,
+                                width: 1920,
+                                height: 1080
+                            )
+                        }.value
+                        self.activeBackend = self.runtimeBridge.activeGraphicsBackend()
+                        self.lastLaunchLog = "\(outcome.graphicsBackendName): \(outcome.statusMessage)"
+                    }
+                } else if let peData = try? Data(contentsOf: exeURL, options: [.mappedIfSafe]) {
+                    let outcome = self.runtimeBridge.launchPEData(
+                        peData,
+                        backend: selection,
+                        layer: layer,
+                        width: 1920,
+                        height: 1080,
+                        maxInstructions: 500_000
+                    )
+                    self.activeBackend = self.runtimeBridge.activeGraphicsBackend()
+                    self.lastLaunchLog = "\(outcome.graphicsBackendName): \(outcome.statusMessage)"
+                }
+            } else if game.isPlayable || localInstalled {
+                let msg = "No Windows/FNA .exe found in \(game.installDir). macOS .app and native bundles cannot run in DDFEX/Wine—use 'Install to Host PC/Mac' (Windows/FNA depot) instead."
+                self.launchErrorMessage = msg
+                self.lastLaunchLog = msg
+            } else {
+                self.runSyntheticKernelBenchmark(backend: game.effectiveBackend, layer: layer)
+            }
+            self.refreshMemoryReading()
+        }
     }
 
     func runSyntheticKernelBenchmark(backend: GraphicsBackendChoice, layer: CAMetalLayer?) {

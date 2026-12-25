@@ -1,7 +1,12 @@
 #include "dd_fex.h"
 #include "dd_graphics_loader.h"
+#include "dd_steam_chunk.h"
 #include "dd_wine.h"
 
+#include <lzma.h>
+#include <zstd.h>
+
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -116,9 +121,63 @@ static void test_wine_pe_loader_and_dynamic_backends(const char *frameworks_dir)
     std::printf("[PASS] test_wine_pe_loader_and_dynamic_backends\n");
 }
 
+static void test_steam_chunk_decompression() {
+    const char *msg = "Terraria-AppleTV-Steam-Depot-Chunk-Payload-2026!";
+    const size_t msg_len = std::strlen(msg);
+    const uint32_t expected_adler = dd_steam_adler32(reinterpret_cast<const uint8_t *>(msg), msg_len);
+    assert(expected_adler != 0);
+
+    // 1) Test VSZa (Zstandard) chunk
+    size_t bound = ZSTD_compressBound(msg_len);
+    std::vector<uint8_t> vsza(8 + bound);
+    std::memcpy(vsza.data(), "VSZa\x01\x00\x00\x00", 8);
+    size_t zsz = ZSTD_compress(vsza.data() + 8, bound, msg, msg_len, 3);
+    assert(!ZSTD_isError(zsz));
+    vsza.resize(8 + zsz);
+    // Append 15-byte trailing Steam VSZa footer to mirror real Steam CDN chunks.
+    vsza.insert(vsza.end(), {'\0', '\0', '\0', '\0', 0, 0, 0, 0, 0, 0, 0, 0, 0, 'z', 'v'});
+
+    std::vector<uint8_t> out(msg_len);
+    size_t written = 0;
+    char err[256] = {0};
+    assert(dd_steam_decompress_chunk(vsza.data(), vsza.size(), (uint32_t)msg_len, out.data(), out.size(), &written, err, sizeof(err)));
+    assert(written == msg_len);
+    assert(std::memcmp(out.data(), msg, msg_len) == 0);
+    assert(dd_steam_adler32(out.data(), written) == expected_adler);
+
+    // 2) Test VZa (LZMA1 VZip) chunk: 7-byte header + 5-byte props + raw LZMA1 stream + 10-byte footer ending "zv"
+    lzma_options_lzma opt{};
+    assert(!lzma_lzma_preset(&opt, LZMA_PRESET_DEFAULT));
+    lzma_stream strm = LZMA_STREAM_INIT;
+    assert(lzma_alone_encoder(&strm, &opt) == LZMA_OK);
+    std::vector<uint8_t> alone(msg_len + 128);
+    strm.next_in = reinterpret_cast<const uint8_t *>(msg);
+    strm.avail_in = msg_len;
+    strm.next_out = alone.data();
+    strm.avail_out = alone.size();
+    assert(lzma_code(&strm, LZMA_FINISH) == LZMA_STREAM_END);
+    size_t alone_len = alone.size() - strm.avail_out;
+    lzma_end(&strm);
+    assert(alone_len > 13);
+
+    std::vector<uint8_t> vza;
+    vza.insert(vza.end(), {'V', 'Z', 'a', 0, 0, 0, 0});
+    vza.insert(vza.end(), alone.begin(), alone.begin() + 5);        // 5-byte props
+    vza.insert(vza.end(), alone.begin() + 13, alone.begin() + alone_len); // skip 8-byte LE size
+    vza.insert(vza.end(), {0, 0, 0, 0, 0, 0, 0, 0, 'z', 'v'});    // 10-byte footer ending "zv"
+
+    std::fill(out.begin(), out.end(), 0);
+    written = 0;
+    assert(dd_steam_decompress_chunk(vza.data(), vza.size(), (uint32_t)msg_len, out.data(), out.size(), &written, err, sizeof(err)));
+    assert(written == msg_len);
+    assert(std::memcmp(out.data(), msg, msg_len) == 0);
+    std::printf("[PASS] test_steam_chunk_decompression (VSZa + VZa + Adler32)\n");
+}
+
 int main(int argc, char **argv) {
     const char *fw_dir = (argc > 1) ? argv[1] : ".";
     test_fex_arithmetic_and_gs_tls();
     test_wine_pe_loader_and_dynamic_backends(fw_dir);
+    test_steam_chunk_decompression();
     return 0;
 }

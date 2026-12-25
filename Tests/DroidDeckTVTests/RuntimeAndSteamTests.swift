@@ -124,6 +124,55 @@ final class RuntimeAndSteamTests: XCTestCase {
         XCTAssertEqual(bridge.activeGraphicsBackend(), .none)
     }
 
+    func testSteamChunkVSZaDecompressionAndAdler32() throws {
+        let payload = Data("HelloTerraria!".utf8)  // 14 bytes
+        let expectedAdler = DDRuntimeBridge.steamAdler32(payload)
+        XCTAssertNotEqual(expectedAdler, 0)
+
+        var vsza = Data("VSZa".utf8)
+        vsza.append(contentsOf: [0x01, 0x00, 0x00, 0x00])
+        // Minimal valid Zstd frame with 1 uncompressed raw block of 14 bytes:
+        // Magic LE(0xFD2FB528), FHD=0x20, FCS=14, BlockHeader=(14<<3)|1 = 0x71 (24-bit LE)
+        vsza.append(contentsOf: [0x28, 0xB5, 0x2F, 0xFD, 0x20, 0x0E, 0x71, 0x00, 0x00])
+        vsza.append(payload)
+
+        let decoded = try DDRuntimeBridge.decompressSteamChunk(
+            vsza,
+            expectedSize: UInt32(payload.count),
+            expectedAdler32: expectedAdler
+        )
+        XCTAssertEqual(decoded, payload)
+    }
+
+    func testConnectorRemoteGameMappingAndURLNormalization() throws {
+        let remote = ConnectorRemoteGame(
+            appID: 105600,
+            name: "Terraria",
+            installDir: "Terraria",
+            executableRelativePath: "Terraria.exe",
+            buildID: "14001234",
+            totalBytes: 400_000_000,
+            fileCount: 1000,
+            source: "steam_desktop",
+            detectedAPI: "openGL",
+            isDotNetCLR: true
+        )
+        let game = remote.toSteamGame()
+        XCTAssertTrue(game.isAvailableOnHost)
+        XCTAssertTrue(game.isPlayable)
+        XCTAssertEqual(game.remoteHostSource, "steam_desktop")
+        XCTAssertEqual(game.effectiveBackend, .openGLAngle)
+
+        XCTAssertEqual(
+            AppViewModel.normalizedConnectorURL(from: "192.168.1.42")?.absoluteString,
+            "http://192.168.1.42:8765"
+        )
+        XCTAssertEqual(
+            AppViewModel.normalizedConnectorURL(from: "http://192.168.1.42:9000")?.absoluteString,
+            "http://192.168.1.42:9000"
+        )
+    }
+
     // MARK: - Test Helpers
 
     private func aesEncrypt(_ data: Data, key: Data, iv: Data?, ecb: Bool) throws -> Data {

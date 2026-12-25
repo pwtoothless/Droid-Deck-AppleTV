@@ -77,6 +77,12 @@ struct LibraryHomeView: View {
                 Text(vm.account.map { "Welcome back, \($0.accountName)" } ?? "Gaming Mode · No-JIT FEX + Wine-on-Darwin")
                     .font(.title2.bold())
                     .foregroundStyle(DDTheme.textPrimary)
+
+                if let host = vm.connectedHostHealth {
+                    Text("Host Storage Connected: \(host.hostName) (\(host.platform)) · \(host.gameCount) game(s) ready over LAN")
+                        .font(.caption)
+                        .foregroundStyle(DDTheme.openGLTint)
+                }
             }
 
             Spacer()
@@ -146,6 +152,23 @@ private struct GameCardView: View {
                         .font(.caption)
                         .foregroundStyle(DDTheme.textSecondary)
                     Spacer()
+                    if game.isAvailableOnHost {
+                        Text(game.remoteHostSource == "steam_desktop" ? "Host Steam" : "On Host")
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(DDTheme.openGLTint.opacity(0.22))
+                            .foregroundStyle(DDTheme.openGLTint)
+                            .clipShape(Capsule())
+                    } else if game.isInstalled {
+                        Text("TV Cache")
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(DDTheme.accent.opacity(0.22))
+                            .foregroundStyle(DDTheme.accent)
+                            .clipShape(Capsule())
+                    }
                     Text(game.detectedAPI.label)
                         .font(.caption.bold())
                         .foregroundStyle(DDTheme.textSecondary)

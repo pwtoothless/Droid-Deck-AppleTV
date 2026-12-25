@@ -1,0 +1,4 @@
+# Optional speedups (built-in pure-Python AES-256 and Python 3.14+ stdlib zstd work without these,
+# though installing `zstandard` is recommended on Python < 3.14 for Steam VSZa chunk decompression):
+zstandard>=0.22.0
+cryptography>=42.0.0

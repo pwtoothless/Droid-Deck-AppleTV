@@ -34,13 +34,16 @@ eval $CLANGXX -std=c++20 -isysroot "$SDK" \
   -I"$ROOT_DIR/Runtime/DDFEXInterpreter/include" \
   -I"$ROOT_DIR/Runtime/DDWineDarwin/include" \
   -I"$ROOT_DIR/Runtime/DDGraphicsLoader/include" \
+  -I/opt/homebrew/include \
   "$ROOT_DIR/Runtime/DDFEXInterpreter/src/fex_memory.cpp" \
   "$ROOT_DIR/Runtime/DDFEXInterpreter/src/fex_interpreter.cpp" \
   "$ROOT_DIR/Runtime/DDWineDarwin/src/wine_server.cpp" \
   "$ROOT_DIR/Runtime/DDWineDarwin/src/pe_loader.cpp" \
   "$ROOT_DIR/Runtime/DDWineDarwin/src/win32_thunks.cpp" \
+  "$ROOT_DIR/Runtime/DDWineDarwin/src/steam_chunk.cpp" \
   "$OUT_DIR/dd_graphics_loader.o" \
   "$ROOT_DIR/Tests/HostRunner/runtime_host_test.cpp" \
+  -L/opt/homebrew/lib -lzstd -llzma \
   -o "$OUT_DIR/runtime_host_test"
 
 "$OUT_DIR/runtime_host_test" "$OUT_DIR"
@@ -54,7 +57,9 @@ eval $SWIFTC -sdk "$SDK" -module-cache-path "$OUT_DIR/ModuleCache" -parse-as-lib
   "$ROOT_DIR/Sources/SteamClient/PEInspector.swift" \
   "$ROOT_DIR/Sources/SteamClient/SteamAuthService.swift" \
   "$ROOT_DIR/Sources/SteamClient/SteamCMClient.swift" \
+  "$ROOT_DIR/Sources/SteamClient/SteamContentManifest.swift" \
   "$ROOT_DIR/Sources/SteamClient/SteamCDNDownloader.swift" \
+  "$ROOT_DIR/Sources/SteamClient/ConnectorClient.swift" \
   "$ROOT_DIR/Tests/HostRunner/steam_host_test.swift" \
   -o "$OUT_DIR/steam_host_test"
 

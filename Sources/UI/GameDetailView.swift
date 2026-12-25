@@ -27,6 +27,7 @@ struct GameDetailView: View {
                     profileRow(title: "CPU Translation", value: "DDFEXInterpreter (C++20 No-JIT x86-64 → ARM64)")
                     profileRow(title: "Win32 / CLR Host", value: game.isDotNetCLR ? "Wine-on-Darwin + Mono/FNA (.NET CLR)" : "Wine-on-Darwin Single-Process")
                     profileRow(title: "Active Backend", value: game.effectiveBackend.displayName)
+                    profileRow(title: "Storage", value: storageLabel(for: game))
                     profileRow(title: "Apple TV 4K Budget", value: "~\(game.estimatedRamMB) MB (Exclusive dlopen)")
                 }
                 .padding(24)
@@ -64,18 +65,52 @@ struct GameDetailView: View {
                     }
                 }
 
+                if let progress = vm.downloadProgress, progress.appID == game.appID {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(progress.phase)
+                            .font(.callout.bold())
+                            .foregroundStyle(progress.errorMessage == nil ? DDTheme.openGLTint : DDTheme.vulkanTint)
+                        if progress.totalBytes > 0 {
+                            ProgressView(value: progress.fractionCompleted)
+                                .tint(DDTheme.accent)
+                        }
+                        if let err = progress.errorMessage {
+                            Text(err).font(.caption).foregroundStyle(DDTheme.vulkanTint)
+                        }
+                    }
+                    .padding(16)
+                    .background(DDTheme.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+
                 Spacer()
 
-                HStack(spacing: 24) {
+                HStack(spacing: 20) {
                     Button {
                         dismiss()
                         vm.launchGame(game)
                     } label: {
-                        Label("Launch on Metal Surface", systemImage: "play.fill")
-                            .frame(minWidth: 320)
+                        Label(playButtonTitle(for: game), systemImage: "play.fill")
+                            .frame(minWidth: 260)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(DDTheme.accent)
+
+                    if vm.account != nil {
+                        Button(installButtonTitle(for: game)) {
+                            vm.installGame(game)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(DDTheme.openGLTint)
+                    }
+
+                    if vm.connectedHostHealth == nil {
+                        Button("Connect Host PC/Mac") {
+                            dismiss()
+                            vm.selectedTab = .hostStorage
+                        }
+                        .buttonStyle(.bordered)
+                    }
 
                     Button("Close") {
                         dismiss()
@@ -86,6 +121,42 @@ struct GameDetailView: View {
         }
         .padding(56)
         .background(DDTheme.background.ignoresSafeArea())
+    }
+
+    private func storageLabel(for game: SteamGame) -> String {
+        if game.isAvailableOnHost && game.executableRelativePath == nil {
+            return "Host Bundle (macOS/Linux — No .exe found)"
+        }
+        if game.isAvailableOnHost && game.isInstalled {
+            return "Host Device + Apple TV Cache"
+        }
+        if game.isAvailableOnHost {
+            return game.remoteHostSource == "steam_desktop" ? "Host Steam Library (LAN)" : "Host Connector Storage (LAN)"
+        }
+        if game.isInstalled {
+            return "Apple TV Cache (Purgeable by tvOS)"
+        }
+        return "Not Installed"
+    }
+
+    private func playButtonTitle(for game: SteamGame) -> String {
+        if game.isAvailableOnHost && game.executableRelativePath == nil {
+            return "Check Launchability"
+        }
+        if game.isAvailableOnHost {
+            return "Play \(game.name) (LAN)"
+        }
+        if game.isInstalled {
+            return "Play \(game.name)"
+        }
+        return "Test Runtime on Metal"
+    }
+
+    private func installButtonTitle(for game: SteamGame) -> String {
+        if vm.connectedHostHealth != nil {
+            return game.isAvailableOnHost ? "Re-Verify on Host" : "Install to Host PC/Mac"
+        }
+        return game.isInstalled ? "Re-Verify Steam" : "Install to TV Cache"
     }
 
     private func profileRow(title: String, value: String) -> some View {

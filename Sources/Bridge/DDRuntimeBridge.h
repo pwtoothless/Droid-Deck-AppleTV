@@ -63,6 +63,21 @@ typedef NS_ENUM(NSInteger, DDGraphicsBackendSelection) {
                            height:(uint32_t)height
                   maxInstructions:(uint64_t)maxInstructions;
 
+- (DDLaunchOutcome *)launchDotNetAssemblyAtPath:(NSString *)assemblyPath
+                                   bclDirectory:(nullable NSString *)bclDirectory
+                                        backend:(DDGraphicsBackendSelection)backend
+                                          layer:(nullable CAMetalLayer *)layer
+                                          width:(uint32_t)width
+                                         height:(uint32_t)height;
+
+- (BOOL)runMonoSelfTest:(NSError **)error;
+
++ (nullable NSData *)decompressSteamChunk:(NSData *)decryptedData
+                             expectedSize:(uint32_t)expectedSize
+                          expectedAdler32:(uint32_t)expectedAdler32
+                                    error:(NSError **)error;
+
++ (uint32_t)steamAdler32:(NSData *)data;
 + (uint64_t)processResidentMemoryBytes;
 
 @end

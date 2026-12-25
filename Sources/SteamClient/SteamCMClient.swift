@@ -39,16 +39,18 @@ public actor SteamCMClient {
         case multi = 1
         case serviceMethodResponse = 147
         case serviceMethodCallFromClient = 151
-        case clientLogon = 5514
+        case clientHeartBeat = 703
         case clientLogonResponse = 751
+        case clientLoggedOff = 757
         case clientLicenseList = 780
+        case clientGetDepotDecryptionKey = 5438
+        case clientGetDepotDecryptionKeyResponse = 5439
+        case clientLogon = 5514
         case clientPICSProductInfoRequest = 8903
         case clientPICSProductInfoResponse = 8904
         case clientPICSAccessTokenRequest = 8905
         case clientPICSAccessTokenResponse = 8906
-        case clientGetDepotDecryptionKey = 5438
-        case clientGetDepotDecryptionKeyResponse = 5439
-        case clientHeartBeat = 703
+        case clientHello = 9805
     }
 
     private let session: URLSession
@@ -57,35 +59,73 @@ public actor SteamCMClient {
     private var steamID: UInt64 = 0
     private var cellID: UInt32 = 0
     private var jobCounter: UInt64 = 1
+    private var isLoggedOn = false
+    private var lastAccount: SteamAccount?
+    private var lastRefreshToken: String?
     private var ownedPackageIDs: [UInt32] = []
     private var pendingAppInfoContinuations: [UInt64: CheckedContinuation<[SteamGame], Error>] = [:]
     private var pendingRawAppInfoContinuations: [UInt64: CheckedContinuation<[UInt32: VDFNode], Error>] = [:]
+    private var pendingAccessTokenContinuations: [UInt64: CheckedContinuation<[UInt32: UInt64], Error>] = [:]
     private var pendingDepotKeyContinuations: [UInt64: CheckedContinuation<Data, Error>] = [:]
     private var pendingServiceContinuations: [UInt64: CheckedContinuation<Data, Error>] = [:]
     private var logonContinuation: CheckedContinuation<Void, Error>?
     private var receiveTask: Task<Void, Never>?
+    private var heartbeatTask: Task<Void, Never>?
 
     public init(session: URLSession = .shared) {
         self.session = session
     }
 
+    public func connectIfNeeded(account: SteamAccount, refreshToken: String) async throws {
+        lastAccount = account
+        lastRefreshToken = refreshToken
+        _ = try await ensureConnected()
+    }
+
     public func connectAndLogon(account: SteamAccount, refreshToken: String) async throws {
+        lastAccount = account
+        lastRefreshToken = refreshToken
+        resetConnection(error: SteamCMError.disconnected)
+
         let hosts = try await fetchCMHosts()
-        guard let host = hosts.first else {
-            throw SteamCMError.noCMServers
-        }
-        guard let url = URL(string: "wss://\(host)/cmsocket/") else {
+        guard !hosts.isEmpty else {
             throw SteamCMError.noCMServers
         }
 
+        var lastErr: Error = SteamCMError.noCMServers
+        for host in hosts.prefix(4) {
+            guard let url = URL(string: "wss://\(host)/cmsocket/") else { continue }
+            do {
+                try await performConnectAndLogon(url: url, account: account, refreshToken: refreshToken)
+                return
+            } catch {
+                lastErr = error
+                resetConnection(error: error)
+            }
+        }
+        throw lastErr
+    }
+
+    private func performConnectAndLogon(url: URL, account: SteamAccount, refreshToken: String) async throws {
         let ws = session.webSocketTask(with: url)
         self.webSocket = ws
+        self.sessionID = 0
+        self.steamID = account.steamID != 0 ? account.steamID : 0x0110_0001_0000_0000
+        self.isLoggedOn = false
         ws.resume()
-
-        self.steamID = account.steamID
         startReceiveLoop(ws)
 
-        let packet = encodeEnvelope(
+        // Steam CM rejects ClientLogon if CMsgClientHello (9805) was not sent first.
+        var helloBody = Data()
+        ProtoWire.appendVarint(&helloBody, field: 1, value: 65580)
+        let helloPacket = encodeEnvelope(
+            emsg: EMsg.clientHello.rawValue,
+            jobSource: 0,
+            body: helloBody
+        )
+        try await ws.send(.data(helloPacket))
+
+        let logonPacket = encodeEnvelope(
             emsg: EMsg.clientLogon.rawValue,
             jobSource: 0,
             body: buildLogonBody(account: account, refreshToken: refreshToken)
@@ -94,18 +134,43 @@ public actor SteamCMClient {
             self.logonContinuation = cont
             Task {
                 do {
-                    try await ws.send(.data(packet))
+                    try await ws.send(.data(logonPacket))
                 } catch {
                     self.failLogonIfPending(error)
                 }
             }
         }
+        self.isLoggedOn = true
     }
 
-    public func fetchOwnedGames(knownAppIDs: [UInt32] = [TerrariaTarget.appID]) async throws -> [SteamGame] {
+    private func ensureConnected() async throws -> URLSessionWebSocketTask {
+        if let ws = webSocket, ws.closeCode == .invalid, isLoggedOn {
+            return ws
+        }
+        guard let account = lastAccount, let token = lastRefreshToken, !token.isEmpty else {
+            throw SteamCMError.disconnected
+        }
+        try await connectAndLogon(account: account, refreshToken: token)
         guard let ws = webSocket else {
             throw SteamCMError.disconnected
         }
+        return ws
+    }
+
+    private func sendPacketWithReconnect(_ packetBuilder: () -> Data) async throws {
+        let ws = try await ensureConnected()
+        let packet = packetBuilder()
+        do {
+            try await ws.send(.data(packet))
+        } catch {
+            resetConnection(error: error)
+            let reconnected = try await ensureConnected()
+            try await reconnected.send(.data(packetBuilder()))
+        }
+    }
+
+    public func fetchOwnedGames(knownAppIDs: [UInt32] = [TerrariaTarget.appID]) async throws -> [SteamGame] {
+        _ = try await ensureConnected()
         let jobID = nextJobID()
         var body = Data()
         for appID in knownAppIDs {
@@ -119,12 +184,13 @@ public actor SteamCMClient {
             ProtoWire.appendBytes(&body, field: 1, value: pkgReq)
         }
 
-        let packet = encodeEnvelope(emsg: EMsg.clientPICSProductInfoRequest.rawValue, jobSource: jobID, body: body)
         return try await withCheckedThrowingContinuation { cont in
             pendingAppInfoContinuations[jobID] = cont
             Task {
                 do {
-                    try await ws.send(.data(packet))
+                    try await self.sendPacketWithReconnect {
+                        self.encodeEnvelope(emsg: EMsg.clientPICSProductInfoRequest.rawValue, jobSource: jobID, body: body)
+                    }
                 } catch {
                     self.failAppInfoJob(jobID, error: error)
                 }
@@ -133,20 +199,19 @@ public actor SteamCMClient {
     }
 
     public func fetchDepotKey(depotID: UInt32, appID: UInt32) async throws -> Data {
-        guard let ws = webSocket else {
-            throw SteamCMError.disconnected
-        }
+        _ = try await ensureConnected()
         let jobID = nextJobID()
         var body = Data()
         ProtoWire.appendVarint(&body, field: 1, value: UInt64(depotID))
         ProtoWire.appendVarint(&body, field: 2, value: UInt64(appID))
 
-        let packet = encodeEnvelope(emsg: EMsg.clientGetDepotDecryptionKey.rawValue, jobSource: jobID, body: body)
         return try await withCheckedThrowingContinuation { cont in
             pendingDepotKeyContinuations[jobID] = cont
             Task {
                 do {
-                    try await ws.send(.data(packet))
+                    try await self.sendPacketWithReconnect {
+                        self.encodeEnvelope(emsg: EMsg.clientGetDepotDecryptionKey.rawValue, jobSource: jobID, body: body)
+                    }
                 } catch {
                     self.failDepotKeyJob(jobID, error: error)
                 }
@@ -185,19 +250,50 @@ public actor SteamCMClient {
         }
     }
 
+    private func failAccessTokenJob(_ jobID: UInt64, error: Error) {
+        if let c = pendingAccessTokenContinuations.removeValue(forKey: jobID) {
+            c.resume(throwing: error)
+        }
+    }
+
+    public func fetchAppAccessToken(appID: UInt32) async throws -> UInt64 {
+        _ = try await ensureConnected()
+        let jobID = nextJobID()
+        var body = Data()
+        ProtoWire.appendVarint(&body, field: 2, value: UInt64(appID))
+        let tokens: [UInt32: UInt64] = try await withCheckedThrowingContinuation { cont in
+            pendingAccessTokenContinuations[jobID] = cont
+            Task {
+                do {
+                    try await self.sendPacketWithReconnect {
+                        self.encodeEnvelope(emsg: EMsg.clientPICSAccessTokenRequest.rawValue, jobSource: jobID, body: body)
+                    }
+                } catch {
+                    self.failAccessTokenJob(jobID, error: error)
+                }
+            }
+        }
+        return tokens[appID] ?? 0
+    }
+
     public func fetchRawAppInfo(appID: UInt32) async throws -> VDFNode {
-        guard let ws = webSocket else { throw SteamCMError.disconnected }
+        _ = try await ensureConnected()
+        let accessToken = (try? await fetchAppAccessToken(appID: appID)) ?? 0
         let jobID = nextJobID()
         var appReq = Data()
         ProtoWire.appendVarint(&appReq, field: 1, value: UInt64(appID))
+        if accessToken != 0 {
+            ProtoWire.appendVarint(&appReq, field: 2, value: accessToken)
+        }
         var body = Data()
         ProtoWire.appendBytes(&body, field: 2, value: appReq)
-        let packet = encodeEnvelope(emsg: EMsg.clientPICSProductInfoRequest.rawValue, jobSource: jobID, body: body)
         let map: [UInt32: VDFNode] = try await withCheckedThrowingContinuation { cont in
             pendingRawAppInfoContinuations[jobID] = cont
             Task {
                 do {
-                    try await ws.send(.data(packet))
+                    try await self.sendPacketWithReconnect {
+                        self.encodeEnvelope(emsg: EMsg.clientPICSProductInfoRequest.rawValue, jobSource: jobID, body: body)
+                    }
                 } catch {
                     self.failRawAppInfoJob(jobID, error: error)
                 }
@@ -209,12 +305,25 @@ public actor SteamCMClient {
         return node
     }
 
+    private static func preferredExecutable(in root: VDFNode, preferOS: String = "linux") -> String? {
+        let launchEntries = root["config"]?["launch"]?.children ?? []
+        let targetOS = preferOS.lowercased()
+        let preferred = launchEntries.first(where: { entry in
+            let os = (entry["config"]?.child("oslist")?.value ?? "").lowercased()
+            let ex = (entry.child("executable")?.value ?? "").lowercased()
+            return (os.isEmpty || os.contains(targetOS)) && ex.hasSuffix(".exe")
+        }) ?? launchEntries.first(where: { entry in
+            (entry.child("executable")?.value ?? "").lowercased().hasSuffix(".exe")
+        }) ?? launchEntries.first
+        return preferred?.child("executable")?.value
+    }
+
     public func fetchDepotPlan(appID: UInt32, preferOS: String = "linux") async throws -> AppDepotPlan {
         let root = try await fetchRawAppInfo(appID: appID)
         let common = root["common"]
         let name = common?.child("name")?.value ?? "App \(appID)"
         let installDir = root["config"]?.child("installdir")?.value ?? name
-        let exe = root["config"]?["launch"]?.children.first?.child("executable")?.value
+        let exe = Self.preferredExecutable(in: root, preferOS: preferOS)
         let depotsNode = root["depots"]
         let buildID = depotsNode?["branches", "public"]?.child("buildid")?.value ?? "0"
 
@@ -255,19 +364,20 @@ public actor SteamCMClient {
     }
 
     public func callServiceMethod(name: String, body: Data) async throws -> Data {
-        guard let ws = webSocket else { throw SteamCMError.disconnected }
+        _ = try await ensureConnected()
         let jobID = nextJobID()
-        let packet = encodeEnvelope(
-            emsg: EMsg.serviceMethodCallFromClient.rawValue,
-            jobSource: jobID,
-            targetJobName: name,
-            body: body
-        )
         return try await withCheckedThrowingContinuation { cont in
             pendingServiceContinuations[jobID] = cont
             Task {
                 do {
-                    try await ws.send(.data(packet))
+                    try await self.sendPacketWithReconnect {
+                        self.encodeEnvelope(
+                            emsg: EMsg.serviceMethodCallFromClient.rawValue,
+                            jobSource: jobID,
+                            targetJobName: name,
+                            body: body
+                        )
+                    }
                 } catch {
                     self.failServiceJob(jobID, error: error)
                 }
@@ -278,23 +388,37 @@ public actor SteamCMClient {
     public func fetchCDNServers() async throws -> [String] {
         var req = Data()
         ProtoWire.appendVarint(&req, field: 1, value: UInt64(cellID))
-        ProtoWire.appendVarint(&req, field: 3, value: 12)
+        ProtoWire.appendVarint(&req, field: 2, value: 20)
         let resp = try await callServiceMethod(name: "ContentServerDirectory.GetServersForSteamPipe#1", body: req)
-        var urls: [String] = []
+        return Self.parseCDNServersResponse(resp)
+    }
+
+    public static func parseCDNServersResponse(_ resp: Data) -> [String] {
+        var mandatoryHTTPS: [String] = []
+        var optionalHTTPS: [String] = []
         for field in ProtoWire.decodeFields(resp) where field.number == 1 {
+            var steamChinaOnly = false
             var host = ""
             var vhost = ""
             var httpsSupport = ""
             for sub in ProtoWire.decodeFields(field.data) {
-                if sub.number == 4 { host = sub.stringValue ?? "" }
-                if sub.number == 5 { vhost = sub.stringValue ?? "" }
-                if sub.number == 9 { httpsSupport = sub.stringValue ?? "" }
+                if sub.number == 7 { steamChinaOnly = sub.varint != 0 }
+                if sub.number == 8 { host = sub.stringValue ?? "" }
+                if sub.number == 9 { vhost = sub.stringValue ?? "" }
+                if sub.number == 12 { httpsSupport = sub.stringValue ?? "" }
             }
-            let targetHost = vhost.isEmpty ? host : vhost
-            guard !targetHost.isEmpty, httpsSupport != "unavailable" else { continue }
-            urls.append("https://\(targetHost)")
+            guard !steamChinaOnly else { continue }
+            let resolved = vhost.isEmpty ? host : vhost
+            let hs = httpsSupport.lowercased()
+            guard !resolved.isEmpty, hs != "unavailable" else { continue }
+            let url = "https://\(resolved)"
+            if hs == "mandatory" {
+                if !mandatoryHTTPS.contains(url) { mandatoryHTTPS.append(url) }
+            } else {
+                if !optionalHTTPS.contains(url) { optionalHTTPS.append(url) }
+            }
         }
-        return urls
+        return mandatoryHTTPS + optionalHTTPS
     }
 
     public func fetchManifestRequestCode(appID: UInt32, depotID: UInt32, manifestID: UInt64) async throws -> UInt64 {
@@ -302,16 +426,26 @@ public actor SteamCMClient {
         ProtoWire.appendVarint(&req, field: 1, value: UInt64(appID))
         ProtoWire.appendVarint(&req, field: 2, value: UInt64(depotID))
         ProtoWire.appendVarint(&req, field: 3, value: manifestID)
-        ProtoWire.appendString(&req, field: 4, value: "public")
+        ProtoWire.appendString(&req, field: 4, value: "")
         let resp = try await callServiceMethod(name: "ContentServerDirectory.GetManifestRequestCode#1", body: req)
         return ProtoWire.decodeFields(resp).first { $0.number == 1 }?.varint ?? 0
     }
 
     public func disconnect() {
+        lastAccount = nil
+        lastRefreshToken = nil
+        resetConnection(error: SteamCMError.disconnected)
+    }
+
+    private func resetConnection(error: Error) {
+        heartbeatTask?.cancel()
+        heartbeatTask = nil
         receiveTask?.cancel()
         receiveTask = nil
         webSocket?.cancel(with: .normalClosure, reason: nil)
         webSocket = nil
+        isLoggedOn = false
+        failPending(error)
     }
 
     // MARK: - Envelope & CM Directory
@@ -332,24 +466,34 @@ public actor SteamCMClient {
         return jobCounter
     }
 
-    private func buildLogonBody(account: SteamAccount, refreshToken: String) -> Data {
+    public func buildLogonBody(account: SteamAccount, refreshToken: String) -> Data {
         var body = Data()
-        ProtoWire.appendVarint(&body, field: 1, value: 65580)  // protocol_version
-        ProtoWire.appendSignedVarint(&body, field: 7, value: 16)  // client_os_type
+        ProtoWire.appendVarint(&body, field: 1, value: 65580)       // protocol_version
+        ProtoWire.appendVarint(&body, field: 3, value: UInt64(cellID))
+        ProtoWire.appendVarint(&body, field: 5, value: 1771)        // client_package_version
+        ProtoWire.appendString(&body, field: 6, value: "english")   // client_language
+        ProtoWire.appendSignedVarint(&body, field: 7, value: 16)    // client_os_type
+        ProtoWire.appendVarint(&body, field: 8, value: 1)           // should_remember_password
+        ProtoWire.appendVarint(&body, field: 21, value: 2)          // qos_level
+        if account.steamID != 0 {
+            ProtoWire.appendFixed64(&body, field: 22, value: account.steamID)  // client_supplied_steam_id
+        }
+        ProtoWire.appendBytes(&body, field: 30, value: Data("DroidDeck-AppleTV".utf8))  // machine_id
+        ProtoWire.appendVarint(&body, field: 32, value: 7)          // ui_mode
+        ProtoWire.appendVarint(&body, field: 33, value: 2)          // chat_mode
         ProtoWire.appendString(&body, field: 50, value: account.accountName)
+        ProtoWire.appendString(&body, field: 96, value: "DroidDeck-AppleTV")  // machine_name
+        ProtoWire.appendVarint(&body, field: 100, value: UInt64.random(in: 1...UInt64.max))  // client_instance_id
+        ProtoWire.appendVarint(&body, field: 102, value: 1)         // supports_rate_limit_response
         ProtoWire.appendString(&body, field: 108, value: refreshToken)
-        ProtoWire.appendBytes(&body, field: 64, value: Data("DroidDeck-AppleTV".utf8))
         return body
     }
 
     public func encodeEnvelope(emsg: UInt32, jobSource: UInt64, targetJobName: String? = nil, body: Data) -> Data {
         var header = Data()
-        if steamID != 0 {
-            ProtoWire.appendFixed64(&header, field: 1, value: steamID)
-        }
-        if sessionID != 0 {
-            ProtoWire.appendSignedVarint(&header, field: 2, value: sessionID)
-        }
+        let effectiveSteamID = steamID != 0 ? steamID : 0x0110_0001_0000_0000
+        ProtoWire.appendFixed64(&header, field: 1, value: effectiveSteamID)
+        ProtoWire.appendSignedVarint(&header, field: 2, value: sessionID)
         if jobSource != 0 {
             ProtoWire.appendFixed64(&header, field: 10, value: jobSource)
         }
@@ -377,10 +521,37 @@ public actor SteamCMClient {
                         await self?.handlePacket(payload)
                     }
                 } catch {
-                    await self?.failPending(error)
+                    await self?.resetConnectionIfCurrent(ws, error: error)
                     break
                 }
             }
+        }
+    }
+
+    private func resetConnectionIfCurrent(_ ws: URLSessionWebSocketTask, error: Error) {
+        guard webSocket === ws else { return }
+        resetConnection(error: error)
+    }
+
+    private func startHeartbeat(intervalSeconds: Int) {
+        heartbeatTask?.cancel()
+        let interval = max(10, min(30, intervalSeconds > 0 ? intervalSeconds : 20))
+        heartbeatTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: UInt64(interval) * 1_000_000_000)
+                guard !Task.isCancelled else { break }
+                await self?.sendHeartbeatIfConnected()
+            }
+        }
+    }
+
+    private func sendHeartbeatIfConnected() async {
+        guard let ws = webSocket, isLoggedOn else { return }
+        let pkt = encodeEnvelope(emsg: EMsg.clientHeartBeat.rawValue, jobSource: 0, body: Data())
+        do {
+            try await ws.send(.data(pkt))
+        } catch {
+            resetConnectionIfCurrent(ws, error: error)
         }
     }
 
@@ -407,16 +578,25 @@ public actor SteamCMClient {
         case EMsg.multi.rawValue:
             handleMulti(body)
         case EMsg.clientLogonResponse.rawValue:
-            var eResult = 0
+            var eResult = 2
+            var hbSeconds = 20
             for f in ProtoWire.decodeFields(body) {
                 if f.number == 1 { eResult = Int(f.varint) }
+                if f.number == 3 { hbSeconds = Int(f.varint) }
                 if f.number == 7 { cellID = UInt32(truncatingIfNeeded: f.varint) }
             }
             if let cont = logonContinuation {
                 logonContinuation = nil
-                if eResult == 1 { cont.resume() }
-                else { cont.resume(throwing: SteamCMError.logonRejected(eResult: eResult)) }
+                if eResult == 1 {
+                    startHeartbeat(intervalSeconds: hbSeconds)
+                    cont.resume()
+                } else {
+                    cont.resume(throwing: SteamCMError.logonRejected(eResult: eResult))
+                }
             }
+        case EMsg.clientLoggedOff.rawValue:
+            let eResult = Int(ProtoWire.decodeFields(body).first(where: { $0.number == 1 })?.varint ?? 0)
+            resetConnection(error: SteamCMError.logonRejected(eResult: eResult))
         case EMsg.serviceMethodResponse.rawValue:
             if let cont = pendingServiceContinuations.removeValue(forKey: targetJob) {
                 cont.resume(returning: body)
@@ -429,8 +609,22 @@ public actor SteamCMClient {
                 }
             }
             ownedPackageIDs = pkgIDs
+        case EMsg.clientPICSAccessTokenResponse.rawValue:
+            var tokens: [UInt32: UInt64] = [:]
+            for f in ProtoWire.decodeFields(body) where f.number == 3 {
+                var appID: UInt32 = 0
+                var tok: UInt64 = 0
+                for sub in ProtoWire.decodeFields(f.data) {
+                    if sub.number == 1 { appID = UInt32(truncatingIfNeeded: sub.varint) }
+                    if sub.number == 2 { tok = sub.varint }
+                }
+                if appID != 0 { tokens[appID] = tok }
+            }
+            if let cont = pendingAccessTokenContinuations.removeValue(forKey: targetJob) {
+                cont.resume(returning: tokens)
+            }
         case EMsg.clientPICSProductInfoResponse.rawValue:
-            let rawMap = parseRawPICSApps(body)
+            let rawMap = Self.parseRawPICSApps(body)
             if let cont = pendingRawAppInfoContinuations.removeValue(forKey: targetJob) {
                 cont.resume(returning: rawMap)
             }
@@ -439,9 +633,18 @@ public actor SteamCMClient {
                 cont.resume(returning: games)
             }
         case EMsg.clientGetDepotDecryptionKeyResponse.rawValue:
-            let key = ProtoWire.decodeFields(body).first { $0.number == 3 }?.data ?? Data()
+            var eResult = 1
+            var key = Data()
+            for f in ProtoWire.decodeFields(body) {
+                if f.number == 1 { eResult = Int(f.varint) }
+                if f.number == 3 { key = f.data }
+            }
             if let cont = pendingDepotKeyContinuations.removeValue(forKey: targetJob) {
-                cont.resume(returning: key)
+                if eResult == 1, !key.isEmpty {
+                    cont.resume(returning: key)
+                } else {
+                    cont.resume(throwing: SteamCMError.logonRejected(eResult: eResult))
+                }
             }
         default:
             break
@@ -474,14 +677,14 @@ public actor SteamCMClient {
         }
     }
 
-    private func parseRawPICSApps(_ body: Data) -> [UInt32: VDFNode] {
+    public static func parseRawPICSApps(_ body: Data) -> [UInt32: VDFNode] {
         var result: [UInt32: VDFNode] = [:]
         for f in ProtoWire.decodeFields(body) where f.number == 1 {
             var appID: UInt32 = 0
             var buffer = Data()
             for sub in ProtoWire.decodeFields(f.data) {
                 if sub.number == 1 { appID = UInt32(truncatingIfNeeded: sub.varint) }
-                if sub.number == 4 { buffer = sub.data }
+                if sub.number == 5 { buffer = sub.data }
             }
             guard appID != 0, !buffer.isEmpty,
                   let text = String(data: buffer, encoding: .utf8),
@@ -501,7 +704,7 @@ public actor SteamCMClient {
             guard type == "game" else { continue }
             let name = common?.child("name")?.value ?? "App \(appID)"
             let installDir = root["config"]?.child("installdir")?.value ?? name
-            let exe = root["config"]?["launch"]?.children.first?.child("executable")?.value
+            let exe = Self.preferredExecutable(in: root)
             let isTerraria = (appID == TerrariaTarget.appID)
             games.append(SteamGame(
                 appID: appID,
@@ -526,6 +729,8 @@ public actor SteamCMClient {
         pendingAppInfoContinuations.removeAll()
         for (_, c) in pendingRawAppInfoContinuations { c.resume(throwing: error) }
         pendingRawAppInfoContinuations.removeAll()
+        for (_, c) in pendingAccessTokenContinuations { c.resume(throwing: error) }
+        pendingAccessTokenContinuations.removeAll()
         for (_, c) in pendingDepotKeyContinuations { c.resume(throwing: error) }
         pendingDepotKeyContinuations.removeAll()
         for (_, c) in pendingServiceContinuations { c.resume(throwing: error) }
@@ -533,10 +738,27 @@ public actor SteamCMClient {
     }
 
     private func gunzip(_ data: Data, expectedSize: Int) -> Data? {
-        guard data.count > 10, data[0] == 0x1F, data[1] == 0x8B else { return nil }
-        // Strip 10-byte gzip header + 8-byte trailer for raw deflate via Compression framework.
-        let deflatePayload = data.subdata(in: 10..<(data.count - 8))
-        let dstCap = max(expectedSize, data.count * 4)
+        guard data.count > 18, data[0] == 0x1F, data[1] == 0x8B else { return nil }
+        let flg = data[3]
+        var idx = 10
+        if (flg & 0x04) != 0, idx + 2 <= data.count {
+            let xlen = Int(data[idx]) | (Int(data[idx + 1]) << 8)
+            idx += 2 + xlen
+        }
+        if (flg & 0x08) != 0 {
+            while idx < data.count && data[idx] != 0 { idx += 1 }
+            idx += 1
+        }
+        if (flg & 0x10) != 0 {
+            while idx < data.count && data[idx] != 0 { idx += 1 }
+            idx += 1
+        }
+        if (flg & 0x02) != 0 {
+            idx += 2
+        }
+        guard idx < data.count - 8 else { return nil }
+        let deflatePayload = data.subdata(in: idx..<(data.count - 8))
+        let dstCap = max(expectedSize, deflatePayload.count * 6)
         var dst = Data(count: dstCap)
         let written = dst.withUnsafeMutableBytes { dstPtr in
             deflatePayload.withUnsafeBytes { srcPtr in
