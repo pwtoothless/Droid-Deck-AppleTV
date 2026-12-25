@@ -14,8 +14,12 @@
 #include <vector>
 
 #if TARGET_OS_TV
+#include <atomic>
 #include <execinfo.h>
+#include <mach/mach.h>
+#include <os/proc.h>
 #include <signal.h>
+#include <thread>
 
 static void dd_crash_signal_handler(int sig) {
     void *frames[64];
@@ -36,6 +40,7 @@ static void dd_crash_signal_handler(int sig) {
 #include <mono/metadata/assembly.h>
 #include <mono/metadata/class.h>
 #include <mono/metadata/exception.h>
+#include <mono/metadata/mono-gc.h>
 #include <mono/metadata/object.h>
 #include <mono/utils/mono-dl-fallback.h>
 #include <mono/utils/mono-publib.h>
@@ -577,14 +582,46 @@ static std::string extract_embedded_dll_resources(const char *assembly_path, con
         if (asm_name.empty()) continue;
 
         std::string out_path = out_dir + "/" + asm_name + ".dll";
+        std::vector<uint8_t> patched;
+        const uint8_t *write_data = rdata;
+        bool force_rewrite = false;
+
+        // Legacy .NET Framework Newtonsoft.Json 10.0.x references
+        // System.Security.Permissions.ReflectionPermission inside
+        // JsonTypeReflector.get_DynamicCodeGeneration(), which causes Mono to
+        // throw TypeLoadException on .NET 9 even if the branch is never taken.
+        // Rewrite get_DynamicCodeGeneration() -> `ldc.i4.0; ret` and
+        // get_FullyTrusted() -> `ldc.i4.1; ret` (tiny 3-byte IL method bodies).
+        if (asm_name == "Newtonsoft.Json" && rlen > 0x20ad0) {
+            static const uint8_t kDynSig[16] = {
+                0x1b, 0x30, 0x01, 0x00, 0x69, 0x00, 0x00, 0x00,
+                0x00, 0x00, 0x00, 0x00, 0x7f, 0x1a, 0x03, 0x00
+            };
+            static const uint8_t kTrustSig[16] = {
+                0x13, 0x30, 0x01, 0x00, 0x38, 0x00, 0x00, 0x00,
+                0x7b, 0x01, 0x00, 0x11, 0x7f, 0x1b, 0x03, 0x00
+            };
+            if (memcmp(rdata + 0x20a30, kDynSig, sizeof(kDynSig)) == 0 &&
+                memcmp(rdata + 0x20ab8, kTrustSig, sizeof(kTrustSig)) == 0) {
+                patched.assign(rdata, rdata + rlen);
+                // Tiny method header: (codeSize=2 << 2) | 0x2 = 0x0A
+                patched[0x20a30] = 0x0A; patched[0x20a31] = 0x16; patched[0x20a32] = 0x2A; // false
+                patched[0x20ab8] = 0x0A; patched[0x20ab9] = 0x17; patched[0x20aba] = 0x2A; // true
+                write_data = patched.data();
+                force_rewrite = true;
+                fprintf(stderr, "[DDMono] IL-patched Newtonsoft.Json (DynamicCodeGeneration=false, FullyTrusted=true)\n");
+                fflush(stderr);
+            }
+        }
+
         struct stat st{};
-        if (stat(out_path.c_str(), &st) == 0 && (size_t)st.st_size == (size_t)rlen) {
+        if (!force_rewrite && stat(out_path.c_str(), &st) == 0 && (size_t)st.st_size == (size_t)rlen) {
             ++extracted_count;
             continue;
         }
         FILE *of = fopen(out_path.c_str(), "wb");
         if (of) {
-            fwrite(rdata, 1, rlen, of);
+            fwrite(write_data, 1, rlen, of);
             fclose(of);
             ++extracted_count;
             fprintf(stderr, "[DDMono] extracted embedded DLL: %s (%u bytes)\n", (asm_name + ".dll").c_str(), rlen);
@@ -599,7 +636,13 @@ static std::string extract_embedded_dll_resources(const char *assembly_path, con
 static std::string collect_tpa_assemblies(const char *bcl_dir, const char *game_dir, const char *extra_dir) {
     std::string out;
     std::unordered_set<std::string> seen;
-    auto scan = [&](const char *dir_path) {
+    auto is_desktop_override = [](const std::string &fname) {
+        // .NET 9 tvOS BCL ships an empty facade for System.Drawing.dll that lacks
+        // System.Drawing.Imaging.ImageFormat (used by Terraria's CaptureManager).
+        // Prefer the game's full System.Drawing.dll when present.
+        return fname == "System.Drawing.dll";
+    };
+    auto scan = [&](const char *dir_path, bool is_bcl) {
         if (!dir_path || dir_path[0] == '\0') return;
         DIR *d = opendir(dir_path);
         if (!d) return;
@@ -607,6 +650,15 @@ static std::string collect_tpa_assemblies(const char *bcl_dir, const char *game_
         while ((ent = readdir(d)) != nullptr) {
             std::string fname = ent->d_name;
             if (fname.size() > 4 && fname.substr(fname.size() - 4) == ".dll") {
+                if (is_bcl && is_desktop_override(fname) && game_dir) {
+                    struct stat st{};
+                    std::string gpath = std::string(game_dir) + "/" + fname;
+                    if (stat(gpath.c_str(), &st) == 0 && st.st_size > 0) {
+                        fprintf(stderr, "[DDMono] TPA: preferring game %s over BCL facade\n", fname.c_str());
+                        fflush(stderr);
+                        continue;
+                    }
+                }
                 if (!seen.insert(fname).second) continue;
                 if (!out.empty()) out.push_back(':');
                 out += dir_path;
@@ -616,15 +668,42 @@ static std::string collect_tpa_assemblies(const char *bcl_dir, const char *game_
         }
         closedir(d);
     };
-    scan(bcl_dir);
-    scan(game_dir);
-    scan(extra_dir);
+    scan(bcl_dir, true);
+    scan(game_dir, false);
+    scan(extra_dir, false);
     return out;
 }
 #endif
 
 static std::mutex g_mono_mutex;
 static bool g_mono_initialized = false;
+#if TARGET_OS_TV
+static std::atomic<bool> g_mem_monitor_started{false};
+
+static void start_memory_monitor() {
+    bool expected = false;
+    if (!g_mem_monitor_started.compare_exchange_strong(expected, true)) return;
+    std::thread([]() {
+        while (true) {
+            task_vm_info_data_t vm{};
+            mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+            double fp_mb = 0.0, res_mb = 0.0;
+            if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&vm, &count) == KERN_SUCCESS) {
+                fp_mb = (double)vm.phys_footprint / (1024.0 * 1024.0);
+                res_mb = (double)vm.resident_size / (1024.0 * 1024.0);
+            }
+            double avail_mb = (double)os_proc_available_memory() / (1024.0 * 1024.0);
+            // Only call pure OS/Mach APIs from an unattached std::thread —
+            // calling Mono SGen APIs here crashes in copy_stack_data.
+            fprintf(stderr,
+                    "[DDMem] footprint=%.1f MB avail=%.1f MB (cap=%.1f MB) res=%.1f MB\n",
+                    fp_mb, avail_mb, fp_mb + avail_mb, res_mb);
+            fflush(stderr);
+            sleep(2);
+        }
+    }).detach();
+}
+#endif
 #if TARGET_OS_TV
 static MonoDomain *g_mono_domain = nullptr;
 extern "C" void *mono_aot_module_System_Private_CoreLib_info;
@@ -733,6 +812,20 @@ DDMonoRunResult dd_mono_run_assembly(
     // SDL_GPU backend, which uses Metal via SDL3's GPU API.
     setenv("FNA3D_FORCE_DRIVER", "SDLGPU", 1);
     setenv("SDL_GPU_DRIVER", "metal", 1);
+    // Pack RGBA8 textures into B4G4R4A4_UNORM (2x lower GPU RAM) and spill cold
+    // textures to a temporary swapfile inside Library/Caches/DroidDeckSwap.
+    setenv("DD_TEX_PACK_16BIT", "1", 1);
+    {
+        std::string swap_dir = game_dir + "/.dd_swap";
+        const std::string caches_marker = "/Library/Caches/";
+        const size_t cpos = game_dir.find(caches_marker);
+        if (cpos != std::string::npos) {
+            swap_dir = game_dir.substr(0, cpos + caches_marker.size()) + "DroidDeckSwap";
+        }
+        mkdir(swap_dir.c_str(), 0755);
+        setenv("DD_TEX_SWAP_DIR", swap_dir.c_str(), 1);
+        setenv("DD_TEX_SWAP_KEEP_FREE_MB", "550", 1);
+    }
     // Verbose SDL logging for video/GPU so a startup failure is traceable.
     setenv("SDL_LOGGING", "video=debug,gpu=debug", 1);
 
@@ -765,6 +858,7 @@ DDMonoRunResult dd_mono_run_assembly(
     }
 
     char *argv[] = {const_cast<char *>(assembly_path), nullptr};
+    start_memory_monitor();
     const int rc = mono_jit_exec(g_mono_domain, assembly, 1, argv);
     result.ok = (rc == 0);
     result.exit_code = rc;

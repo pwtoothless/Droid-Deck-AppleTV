@@ -2,8 +2,7 @@
 
 **Repo:** `/Users/michael/Code/Droid-Deck-AppleTV`
 **Date:** 2026-12-24
-**Status:** Terraria 1.4.6.2 gets all the way into Mono → SDL3 → FNA3D → FAudio → SDL window creation.
-Last fix (Steam init shim) is built but **NOT yet tested on the Apple TV**.
+**Status:** Terraria 1.4.6.2 boots through Mono → SDL3 → FNA3D (**Metal / Apple A15 GPU**) → FAudio (**CoreAudio**), plays main menu music, renders the spinning sunflower loading animation (~14 FPS), passes Steam/RGB/Content/CaptureManager init, and hits the **tvOS Jetsam memory limit (2.05 GB / 2098 MB `EXC_RESOURCE`)** right after `SteamAPI_ISteamRemoteStorage_FileExists` / `SteamAPI_ISteamNetworking_IsP2PPacketAvailable`.
 
 ---
 
@@ -184,14 +183,84 @@ static bool dd_steam_internal_init(const char *versions, char *out_err_msg) {
 - Note: the "Encountered infinite recursion ... Arg_DllNotFoundException" recursion
   was caused by missing `libSystem.Native`; it is gone now.
 
-### 3.7 Benign warnings observed (ignore)
-- `Error reading file .../com.apple.CoreMotion.plist (Operation not permitted)` — SDL motion
-  probe, harmless on tvOS.
-- `Failed to load language file: Terraria.Localization.Content.en-US.Items.json` — printed
-  by Terraria at startup; did not stop progress. (Possibly missing in Linux depot; watch if
-  in-game text is blank.)
-- `You need UIApplicationSupportsIndirectInputEvents in your Info.plist for mouse support`
-  — fixed by the Info.plist key above.
+### 3.8 `SteamInternal_SteamAPI_Init` returned `bool` (`true` = `FailedGeneric`) & `CSteamAPIContext.Init` null-pointer checks
+Symptom: Apple TV still showed `Error.Error` / `Error.LaunchFromSteam` even after shimming `SteamInternal_SteamAPI_Init`.
+
+Root cause (verified with `dnfile` + `dncil` on embedded `Steamworks.NET.dll`):
+1. `SteamInternal_SteamAPI_Init` returns `ESteamAPIInitResult` (`k_ESteamAPIInitResult_OK = 0`, `FailedGeneric = 1`, `NoSteamClient = 2`, `VersionMismatch = 3`). Returning `true` (`1`) meant `FailedGeneric`.
+2. `CSteamAPIContext.Init()` checks every returned pointer from `SteamInternal_CreateInterface`, `SteamInternal_FindOrCreateUserInterface`, `SteamInternal_FindOrCreateGameServerInterface`, and all `SteamAPI_ISteamClient_GetISteam*` against `IntPtr.Zero`.
+
+Fix (`dd_mono_host.mm`):
+- Changed `dd_steam_internal_init` to return `int32_t` `0` (`OK`).
+- Returned a non-NULL dummy pointer (`&g_steam_dummy_iface`) for `SteamInternal_CreateInterface`, `SteamInternal_FindOrCreateUserInterface`, `SteamInternal_FindOrCreateGameServerInterface`, and any `SteamAPI_ISteamClient_GetISteam*` prefix match.
+- Also added `dd_steam_get_app_id` (`105600`) and `dd_steam_is_subscribed_app` (`true`).
+
+### 3.9 Hang in `AchievementsSocialModule.Initialize()` waiting for `UserStatsReceived_t`
+Symptom: black screen with only status text, no error dialog, console stopped after `SteamAPI_ISteamUserStats_RequestCurrentStats`.
+
+Root cause (decompiled `Terraria.Social.Steam.AchievementsSocialModule.Initialize` & `OnUserStatsReceived`):
+- Registers `Callback<UserStatsReceived_t>.Create(OnUserStatsReceived)` via `SteamAPI_ManualDispatch_*`, calls `SteamUserStats.RequestCurrentStats()`, and loops `while (!_areStatsReceived) { CoreSocialModule.Pulse(); Thread.Sleep(10); }`.
+- `OnUserStatsReceived` checks `m_nGameID == 105600` and `m_steamIDUser == SteamUser.GetSteamID()` (both `0` with noop `GetSteamID`).
+
+Fix (`dd_mono_host.mm`):
+- Verified `Pack = 4` layout for `UserStatsReceived_t` (`k_iCallback = 1101`) and `CallbackMsg_t` in `Steamworks.NET.dll`.
+- `SteamAPI_ISteamUserStats_RequestCurrentStats` sets `g_steam_stats_cb_pending = true` and returns `true`.
+- `SteamAPI_ManualDispatch_GetNextCallback` delivers the synthetic `UserStatsReceived_t` (`m_nGameID = 105600`, `m_eResult = 1`, `m_steamIDUser = 0`).
+- Added `SteamAPI_ManualDispatch_FreeLastCallback` as a no-op.
+
+### 3.10 `Failed to load asset: "PixelShader"` (wrong `Content/` path)
+Symptom: `DirectoryNotFoundException: .../DroidDeckTV.app/...` when loading `PixelShader`.
+
+Root cause (decompiled `FNA.dll` `SDL3_FNAPlatform.GetBaseDirectory()`):
+- Only uses `AppDomain.CurrentDomain.BaseDirectory` on `Windows`, `Mac OS X`, `Linux`, `FreeBSD`, `OpenBSD`, and `NetBSD`. On `tvOS` it calls `SDL_GetBasePath()`, which returns the `.app` bundle directory.
+
+Fix (`dd_mono_host.mm`):
+- Populated `g_game_base_path = game_dir + "/"` in `dd_mono_run_assembly`.
+- Overrode `SDL_GetBasePath` in `dd_mono_dl_symbol` to return `g_game_base_path.c_str()`.
+- Result: `PixelShader` loaded, `SDL_GPU Driver: Metal` / `Apple A15 GPU` and `SDL Audio Driver: coreaudio` initialized.
+
+### 3.11 `MissingMethodException: SteelSeriesDeviceGroup..ctor(..., IconColor)` in `ChromaInitializer.Load()`
+Symptom: `System.MissingMethodException` in `Terraria.Initializers.ChromaInitializer.Load()` → `Main.LoadContent()`.
+
+Root cause (decompiled `Terraria.LinuxLaunch.Main` lambda `<Main>b__0_0`):
+- Terraria embeds 10 helper DLLs (`ReLogic.dll`, `SteelSeriesEngineWrapper.dll`, `Newtonsoft.Json.dll`, `Steamworks.NET.dll`, `Ionic.Zip.CF.dll`, `CsvHelper.dll`, `NVorbis.dll`, `System.ValueTuple.dll`, `MP3Sharp.dll`, `RailSDK.Net.dll`) as manifest resources in `Terraria.exe` and resolves them via `Assembly.Load(byte[])` with **zero caching**.
+- `ReLogic.dll` and `Terraria.exe` received distinct copies of `SteelSeriesEngineWrapper.dll`, so `SteelSeries.GameSense.IconColor` type identity mismatched.
+
+Fix (`dd_mono_host.mm`):
+- Added a pure C++ PE/CLI `ManifestResource` extractor (`extract_embedded_dll_resources`) that runs before `monovm_initialize`, writes each embedded `.dll` to `<game_dir>/.dd_extracted_dlls/<AssemblyDef.Name>.dll`, and adds that folder to `TRUSTED_PLATFORM_ASSEMBLIES`.
+- Verified all 10 embedded DLLs extracted cleanly and `ChromaInitializer.Load()` completed (Razer/Corsair/Logitech skipped cleanly via `DllNotFoundException`).
+
+### 3.12 SIGSEGV in `Terraria.Program.ForceJITOnAssembly`
+Symptom: background `ForceLoadThread` crashed with SIGSEGV inside `ves_icall_RuntimeMethodInfo_get_IsGenericMethod_raw`.
+
+Root cause: `Program.StartForceLoad()` checks `Terraria.Main.SkipAssemblyLoad` (owner class is `Terraria.Main`, not `Terraria.Program`). Pre-JITting methods does nothing in Mono's interpreter mode and hits a Mono interpreter bug.
+
+Fix (`dd_mono_host.mm`):
+- After `mono_domain_assembly_open`, set `Terraria.Main.SkipAssemblyLoad = true` via `mono_class_from_name` + `mono_class_get_field_from_name` + `mono_class_vtable` + `mono_field_static_set_value`.
+- **Important:** do **not** call `mono_runtime_class_init(vt)` before `mono_jit_exec` — it triggers a Mono cooperative-GC state abort (`mono_threads_enter_gc_safe_region_unbalanced_with_info`). `Main..cctor` never writes `SkipAssemblyLoad`.
+
+### 3.13 `TypeLoadException: System.Drawing.Imaging.ImageFormat` in `CaptureManager.DrawTick()`
+Symptom: Terraria played main menu music and rendered the sunflower splash, then threw `TypeLoadException` for `System.Drawing.Imaging.ImageFormat` inside `CaptureManager.DrawTick()` → `Main.DoDraw()`.
+
+Root cause: `Vendor/Mono/bcl/System.Drawing.dll` is a 20 KB .NET 9 facade without `ImageFormat`, and `collect_tpa_assemblies()` scanned `bcl_dir` before `game_dir`, shadowing Terraria's full 491 KB `System.Drawing.dll`.
+
+Fix (`dd_mono_host.mm`):
+- Updated `collect_tpa_assemblies()` to prefer the game's `System.Drawing.dll` over the BCL facade when present (while keeping core .NET 9 facades like `mscorlib.dll` / `System.dll` / `System.Core.dll` from `bcl_dir`).
+
+### 3.14 Current blockers discovered in Xcode (unfixed)
+1. **tvOS Jetsam memory limit (`EXC_RESOURCE: high watermark memory limit exceeded`, 2.05 GB / 2098 MB):**
+   - Observed right after `SteamAPI_ISteamRemoteStorage_FileExists` and `SteamAPI_ISteamNetworking_IsP2PPacketAvailable`, while running at ~14 FPS in `mono_interp_exec_method` → `_platform_memmove`.
+   - `Config/` currently has no entitlements plist (so `com.apple.developer.kernel.increased-memory-limit` is not enabled).
+   - Investigate *why* Terraria uses 2.05 GB (SGen heap vs `LzxDecoder` allocations vs `SDL_GPU` Metal staging/textures) before relying on increased memory limit.
+2. **Slow loading in pure-C# `LzxDecoder.Decompress` under Mono interpreter:**
+   - LLDB confirmed `imethod` during the sunflower stutter/pause was `Microsoft.Xna.Framework.Content.LzxDecoder:Decompress(Stream,int,Stream,int)`.
+   - Checked `/Users/michael/DroidDeckLibrary/steamapps/common/Terraria/Content`: **15,119 of 16,005 `.xnb` files (55.8 MB) are LZX-compressed.**
+   - Pre-decompressing `.xnb` files (once on the Mac connector or during cache sync) will bypass `LzxDecoder.Decompress` completely because FNA reads uncompressed `.xnb` natively.
+3. **Non-fatal warning / remaining gaps:**
+   - `Newtonsoft.Json` throws `TypeLoadException: System.Security.Permissions.ReflectionPermission` in `Terraria.IO.Preferences.Save` (config.json save fails, does not block boot).
+   - `Failed to load language file: Terraria.Localization.Content.en-US.Items.json` still prints at startup.
+   - Steam calls still hitting `dd_steam_noop_zero`: `GetSteamID`, `IsSteamRunningOnSteamDeck`, `ISteamUGC_*`, `ISteamRemoteStorage_FileExists`, `ISteamNetworking_IsP2PPacketAvailable`.
+   - Note: temporary `SIGUSR2` heartbeat/sampler was removed from `dd_mono_host.mm` after confirming `LzxDecoder.Decompress` (rebuild/reinstall needed so Xcode doesn't pause on `SIGUSR2` from the previous binary).
 
 ---
 
@@ -240,71 +309,80 @@ $(SRCROOT)/Vendor/Mono/tvos/libSystem.Private.CoreLib.dll.a
 
 ### Current Steam shim list (`kSteamShims` in dd_mono_host.mm)
 ```
-SteamAPI_Init / SteamAPI_InitSafe           -> dd_steam_api_init (returns true)
-SteamInternal_SteamAPI_Init                 -> dd_steam_internal_init (returns true)  [NEW]
-SteamAPI_RestartAppIfNecessary              -> dd_steam_api_restart (returns false)
-SteamAPI_RunCallbacks / SteamAPI_Shutdown   -> no-op
-SteamAPI_IsSteamRunning                     -> returns true
-SteamAPI_GetHSteamUser / GetHSteamPipe      -> returns 1
-other symbols on the kSteamDllTag handle    -> dd_steam_noop_zero (returns 0)
+SteamAPI_Init / SteamAPI_InitSafe                -> dd_steam_api_init (returns true)
+SteamInternal_SteamAPI_Init                      -> dd_steam_internal_init (returns int32_t 0 = k_ESteamAPIInitResult_OK)
+SteamInternal_CreateInterface                    -> dd_steam_dummy_interface (non-NULL &g_steam_dummy_iface)
+SteamInternal_FindOrCreateUserInterface          -> dd_steam_dummy_interface
+SteamInternal_FindOrCreateGameServerInterface    -> dd_steam_dummy_interface
+SteamAPI_ISteamClient_GetISteam* (prefix match)  -> dd_steam_dummy_interface
+SteamAPI_RestartAppIfNecessary                   -> dd_steam_api_restart (returns false)
+SteamAPI_RunCallbacks / SteamAPI_Shutdown        -> no-op
+SteamAPI_IsSteamRunning                          -> returns true
+SteamAPI_GetHSteamUser / GetHSteamPipe           -> returns 1
+SteamAPI_ISteamUtils_GetAppID                    -> returns 105600
+SteamAPI_ISteamApps_BIsSubscribedApp             -> returns true
+SteamAPI_ISteamUserStats_RequestCurrentStats     -> queues UserStatsReceived_t (1101)
+SteamAPI_ManualDispatch_GetNextCallback          -> delivers queued UserStatsReceived_t (Pack=4)
+SteamAPI_ManualDispatch_FreeLastCallback         -> no-op
+other symbols on the kSteamDllTag handle         -> logged once ("[DDMono] steam noop"), returns 0
 ```
-If later Steam code path breaks on a missing `SteamInternal_*`/`SteamAPI_ISteam*` function,
-the console `dl_symbol` log will not show it (generic noop catches), so look for wrong
-behaviour rather than exceptions. `SteamInternal_ContextInit` is a likely next one to need a shim.
+`dd_mono_dl_symbol` also overrides `SDL_GetBasePath` to return `<game_dir>/` and logs one-time resolutions of `SDL_CreateWindow`, `FNA3D_CreateDevice`, `FAudioCreate`, and `SDL_CreateGPUDevice`.
 
 ---
 
-## 5. What was verified for the last build
+## 5. What was verified on device
 
-- ✅ `generic/platform=tvOS` — BUILD SUCCEEDED
-- ✅ `generic/platform=tvOS Simulator` — BUILD SUCCEEDED
-- ✅ Symbol check in `DroidDeckTV.debug.dylib`: `SDL_Init`, `SDL_GetVersion`,
-  `SDL_GetWindowSizeInPixels`, `FNA3D_CreateDevice`, `FAudioCreate`,
-  `SystemNative_*` (241), etc.
-- ❌ **Not yet run on device after the `SteamInternal_SteamAPI_Init` shim was added.**
+- ✅ `generic/platform=tvOS` — BUILD SUCCEEDED (note: rebuild needed after removing temporary `SIGUSR2` sampler)
+- ✅ Symbol check & embedded DLL extraction: all 10 embedded DLLs extracted into `.dd_extracted_dlls/`
+- ✅ Steam init (`SteamInternal_SteamAPI_Init -> OK (0)` + `UserStatsReceived_t` delivered)
+- ✅ `SDL_GetBasePath` override → `PixelShader` loaded
+- ✅ `SDL_GPU Driver: Metal` (`Apple A15 GPU`), `SDL Audio Driver: coreaudio` (main menu music plays)
+- ✅ `ChromaInitializer.Load()` passed (Razer/Corsair/Logitech/SteelSeries skipped/initialized cleanly)
+- ✅ `Terraria.Main.SkipAssemblyLoad = true` bypassed `ForceJITOnAssembly` SIGSEGV
+- ✅ `System.Drawing.dll` game override passed `CaptureManager.DrawTick()` `ImageFormat` check
+- ✅ Spinning sunflower splash renders on Apple TV (~14 FPS in Xcode gauge)
+- ❌ Hits **tvOS Jetsam 2098 MB memory limit (`EXC_RESOURCE`)** at 2.05 GB after `SteamAPI_ISteamNetworking_IsP2PPacketAvailable`
 
 ---
 
 ## 6. Known history of milestone logs (for orientation)
 
-Successful progression on device before the last fix:
+Latest progression on device:
 ```
-LIBGL: Initialising gl4es ... (GL4ES over MetalANGLE)
-[DDMono] dl_load: unrecognized native library 'data-0x...dylib' (returning NULL)   (normal)
+[DDMono] TPA: preferring game System.Drawing.dll over BCL facade
+[DDMono] set Terraria.Main.SkipAssemblyLoad = true
 SDL v3005003.SDL-3.5.3-1c9049e
 FNA3D v26.12.0
 FAudio v26.12.0
-Error Logging Enabled.
-Failed to load language file: Terraria.Localization.Content.en-US.Items.json
-Controller 0: Pro Controller ...
-Controller 1: Remote ...
+[DDMono] dl_symbol: overriding SDL_GetBasePath -> '.../Library/Caches/DroidDeckTV/SteamLibrary/steamapps/common/Terraria/'
 SDL Video Driver: uikit
+[DDMono] SteamInternal_SteamAPI_Init -> OK (0)
+[DDMono] steam: RequestCurrentStats -> queued UserStatsReceived_t
+[DDMono] steam: ManualDispatch delivered UserStatsReceived_t (1101)
+SDL_GPU Driver: Metal
+Metal Device: Apple A15 GPU
+SDL Audio Driver: coreaudio
+Razer Chroma / Corsair / Logitech RGB not supported (skipped cleanly)
+[DDMono] steam noop: 'SteamAPI_ISteamRemoteStorage_FileExists'
+[DDMono] steam noop: 'SteamAPI_ISteamNetworking_IsP2PPacketAvailable'
+-> Xcode: EXC_RESOURCE (RESOURCE_TYPE_MEMORY: high watermark memory limit exceeded) (limit=2098 MB) at 2.05 GB, 14 FPS
 ```
-Then (before last fix) the Terraria dialog `Error.Error` / `Error.LaunchFromSteam`.
 
 ---
 
 ## 7. Next steps for the following agent
 
-1. **Reinstall the built app and launch Terraria with console attached.**
-   - Expect the Steam init dialog to disappear.
-   - Possible next Steam-related failure: a `SteamInternal_*` / `SteamAPI_ISteam*` function
-     returning 0 from the generic noop that needs a real shim. Watch for wrong behaviour or
-     exceptions.
-2. If `SDL_GPU` Metal fails at runtime, check the `SDL_LOGGING` output (`video=debug,gpu=debug`).
-   Fallback idea: patch SDL3 uikit to create GL contexts via the MetalANGLE EGL backend
-   (`Frameworks/DDOpenGLBackend` already sets up EGL/GLES with gl4es).
-3. Remaining likely gaps:
-   - `dav1dfile` (in `FNA.dll.config`) — needed only for intro/video playback; will show
-     `DllNotFoundException: dav1dfile` if reached.
-   - Any further missing P/Invoke or `[DDMono]` error — will be explicit in the log.
-   - The Linux depot's Content case sensitivity could be behind the missing
-     `en-US.Items.json` message (shows `/Content/...` exists).
-4. Rebuild tips:
-   - After any change to `Scripts/generate_xcodeproj.py`: re-run it, then xcodebuild.
-   - If a new Vendor lib is added, add it to `app_ldflags_tvos` with `-Wl,-force_load`
-     (and re-run the generator; sim variant gets path substitution automatically).
-5. Keep `[DDMono]` diagnostics in place; they were essential across rounds.
+1. **Rebuild and reinstall `DroidDeckTV.app`** (the temporary `SIGUSR2` sampler was removed from `dd_mono_host.mm` after confirming `LzxDecoder.Decompress`).
+2. **Investigate & fix the 2.05 GB memory spike (tvOS 2098 MB Jetsam limit):**
+   - Profile memory growth during startup in Xcode Instruments (**Allocations** / **VM Tracker** / **Metal System Trace**) to separate Mono SGen heap vs `LzxDecoder` managed buffers vs `SDL_GPU` Metal textures/staging buffers.
+   - Check `FNA3D` `SDL_GPU` driver staging/transfer buffer reuse and SGen GC aggressiveness (`MONO_GC_PARAMS`).
+   - Optionally evaluate adding `com.apple.developer.kernel.increased-memory-limit` in a tvOS entitlements plist (only after understanding the 2.05 GB usage).
+3. **Pre-decompress LZX `.xnb` files** (15,119 / 16,005 files, 55.8 MB in `Terraria/Content/`):
+   - Unblocking/speeding up `LzxDecoder.Decompress` (e.g. decompress once in `Connector/` or cache sync) will dramatically cut load time and temporary allocation churn under Mono's interpreter.
+4. **Optional cleanups:**
+   - Look into `Newtonsoft.Json` `ReflectionPermission` `TypeLoadException` in `Terraria.IO.Preferences.Save`.
+   - Note `Terraria/client-crashlog.txt` can be pulled anytime via `xcrun devicectl device copy from --domain-type appDataContainer --domain-identifier com.droiddeck.appletv`.
+   - Keep `[DDMono]` diagnostics in place; they were essential across rounds.
 
 ---
 

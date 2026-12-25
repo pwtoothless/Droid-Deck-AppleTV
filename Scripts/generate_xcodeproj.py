@@ -40,6 +40,7 @@ def main() -> None:
         + test_files
         + [
             "Config/Info.plist",
+            "Config/DroidDeckTV.entitlements",
             "Config/Framework-Info.plist",
             "Config/Tests-Info.plist",
             "Sources/Bridge/DroidDeckTV-Bridging-Header.h",
@@ -152,6 +153,7 @@ def main() -> None:
             ".mm": "sourcecode.cpp.objcpp",
             ".h": "sourcecode.c.h",
             ".plist": "text.plist.xml",
+            ".entitlements": "text.plist.entitlements",
         }.get(ext, "text")
         lines.append(
             f"\t\t{fid} = {{isa = PBXFileReference; lastKnownFileType = {ftype}; path = \"{rel}\"; sourceTree = \"<group>\"; }};"
@@ -332,6 +334,7 @@ def main() -> None:
 
     add_cfg_pair("app", cl_app, {
         "ASSETCATALOG_COMPILER_APPICON_NAME": "\"\"",
+        "CODE_SIGN_ENTITLEMENTS": "\"Config/DroidDeckTV.entitlements\"",
         "DEAD_CODE_STRIPPING": "NO",
         "INFOPLIST_FILE": "\"Config/Info.plist\"",
         "LD_RUNPATH_SEARCH_PATHS": "\"$(inherited) @executable_path/Frameworks\"",
