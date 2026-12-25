@@ -5,6 +5,15 @@ struct GameDetailView: View {
     let game: SteamGame
 
     @Environment(\.dismiss) private var dismiss
+    @State private var showUninstallConfirm = false
+
+    private var canUninstallFromHost: Bool {
+        vm.connectedHostHealth != nil && game.remoteHostSource == "connector_library"
+    }
+
+    private var canUninstall: Bool {
+        game.isInstalled || canUninstallFromHost
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 48) {
@@ -28,6 +37,11 @@ struct GameDetailView: View {
                     profileRow(title: "Win32 / CLR Host", value: game.isDotNetCLR ? "Wine-on-Darwin + Mono/FNA (.NET CLR)" : "Wine-on-Darwin Single-Process")
                     profileRow(title: "Active Backend", value: game.effectiveBackend.displayName)
                     profileRow(title: "Storage", value: storageLabel(for: game))
+                    if let mins = game.playtimeMinutes, mins > 0 {
+                        let hours = Double(mins) / 60.0
+                        let hrsText = hours >= 10 ? String(format: "%.0f hrs", hours) : String(format: "%.1f hrs", hours)
+                        profileRow(title: "Playtime", value: hrsText)
+                    }
                     profileRow(title: "Apple TV 4K Budget", value: "~\(game.estimatedRamMB) MB (Exclusive dlopen)")
                 }
                 .padding(24)
@@ -112,6 +126,16 @@ struct GameDetailView: View {
                         .buttonStyle(.bordered)
                     }
 
+                    if canUninstall {
+                        Button(role: .destructive) {
+                            showUninstallConfirm = true
+                        } label: {
+                            Label(canUninstallFromHost ? "Uninstall" : "Clear Cache", systemImage: "trash")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(DDTheme.vulkanTint)
+                    }
+
                     Button("Close") {
                         dismiss()
                     }
@@ -121,6 +145,19 @@ struct GameDetailView: View {
         }
         .padding(56)
         .background(DDTheme.background.ignoresSafeArea())
+        .alert("Uninstall \(game.name)?", isPresented: $showUninstallConfirm) {
+            Button("Uninstall", role: .destructive) {
+                Task {
+                    await vm.uninstallGame(game)
+                    dismiss()
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(canUninstallFromHost
+                 ? "This removes \(game.name) from your Host Connector storage and Apple TV cache. Your backed-up saves are kept."
+                 : "This removes \(game.name) from Apple TV cache. You can re-download it anytime.")
+        }
     }
 
     private func storageLabel(for game: SteamGame) -> String {

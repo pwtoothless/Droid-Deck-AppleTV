@@ -88,6 +88,13 @@ public actor SteamCDNDownloader {
         resolveExecutableURL(for: game) != nil
     }
 
+    public func uninstallLocalGame(_ game: SteamGame) throws {
+        let dir = try gameInstallDirectory(for: game)
+        if fileManager.fileExists(atPath: dir.path) {
+            try fileManager.removeItem(at: dir)
+        }
+    }
+
     public static func steamAdler32(_ data: Data) -> UInt32 {
         var a: UInt32 = 0
         var b: UInt32 = 0

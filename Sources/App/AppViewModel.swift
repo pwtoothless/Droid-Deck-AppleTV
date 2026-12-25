@@ -23,6 +23,7 @@ final class AppViewModel: ObservableObject {
     @Published var qrChallenge: QRAuthChallenge?
     @Published var authStatusMessage: String = "Scan with the Steam Mobile App"
     @Published var isLoadingLibrary = false
+    @Published var libraryStatusMessage: String?
     @Published var lastError: String?
 
     @Published var activeBackend: DDGraphicsBackendSelection = .none
@@ -204,6 +205,32 @@ final class AppViewModel: ObservableObject {
         }
     }
 
+    func uninstallGame(_ game: SteamGame) async {
+        lastError = nil
+        var removedLocations: [String] = []
+        do {
+            if game.isInstalled {
+                try await downloader.uninstallLocalGame(game)
+                removedLocations.append("TV Cache")
+            }
+            if let hostURL = connectedHostURL, game.remoteHostSource == "connector_library" {
+                try await connectorClient.uninstallGameOnHost(baseURL: hostURL, appID: game.appID)
+                remoteGamesByAppID.removeValue(forKey: game.appID)
+                removedLocations.append("Host Storage")
+            }
+            if downloadProgress?.appID == game.appID {
+                downloadProgress = nil
+            }
+            await refreshInstalledStatuses()
+            if !removedLocations.isEmpty {
+                libraryStatusMessage = "Uninstalled \(game.name) from \(removedLocations.joined(separator: " & "))"
+            }
+        } catch {
+            lastError = error.localizedDescription
+            libraryStatusMessage = "Uninstall failed: \(error.localizedDescription)"
+        }
+    }
+
     func installGameOnHost(_ game: SteamGame, hostURL: URL) {
         lastError = nil
         downloadProgress = DepotDownloadState(appID: game.appID, phase: "Sending Steam install job to host...")
@@ -357,8 +384,33 @@ final class AppViewModel: ObservableObject {
         await refreshInstalledStatuses()
     }
 
+    func refreshLibrary() async {
+        lastError = nil
+        isLoadingLibrary = true
+        libraryStatusMessage = "Refreshing library..."
+        defer { isLoadingLibrary = false }
+
+        if let saved = await authService.loadSavedCredentials() {
+            account = saved.account
+            await connectAndLoadLibrary(account: saved.account, refreshToken: saved.refreshToken)
+        } else {
+            libraryStatusMessage = "Not signed in to Steam — showing local/host games only"
+        }
+
+        if connectedHostURL != nil {
+            await refreshRemoteGames()
+        } else {
+            await refreshInstalledStatuses()
+        }
+
+        if lastError == nil && account != nil {
+            libraryStatusMessage = "Library synced: \(games.count) game(s)"
+        }
+    }
+
     func connectAndLoadLibrary(account: SteamAccount, refreshToken: String) async {
         isLoadingLibrary = true
+        lastError = nil
         defer { isLoadingLibrary = false }
         do {
             try await cmClient.connectAndLogon(account: account, refreshToken: refreshToken)
@@ -377,10 +429,14 @@ final class AppViewModel: ObservableObject {
                     }
                 }
                 games = merged
+                libraryStatusMessage = "Synced \(merged.count) game(s) from Steam"
+            } else {
+                libraryStatusMessage = "Steam returned 0 owned games (check Steam profile privacy settings)"
             }
             await refreshInstalledStatuses()
         } catch {
             lastError = error.localizedDescription
+            libraryStatusMessage = "Steam sync failed: \(error.localizedDescription)"
         }
     }
 
@@ -543,11 +599,19 @@ final class AppViewModel: ObservableObject {
         ) { [weak self] _ in
             Task { @MainActor in self?.bindControllers() }
         }
+        NotificationCenter.default.addObserver(
+            forName: .GCControllerDidDisconnect,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.bindControllers() }
+        }
         bindControllers()
     }
 
     private func bindControllers() {
-        guard let controller = GCController.controllers().first else {
+        let all = GCController.controllers()
+        guard let controller = all.first(where: { $0.extendedGamepad != nil }) ?? all.first else {
             connectedControllerName = "Siri Remote"
             return
         }

@@ -2,7 +2,7 @@
 
 **Repo:** `/Users/michael/Code/Droid-Deck-AppleTV`
 **Date:** 2026-12-24
-**Status:** Terraria 1.4.6.2 boots through Mono → SDL3 → FNA3D (**Metal / Apple A15 GPU**) → FAudio (**CoreAudio**), plays main menu music, renders the spinning sunflower loading animation (~14 FPS), passes Steam/RGB/Content/CaptureManager init, and hits the **tvOS Jetsam memory limit (2.05 GB / 2098 MB `EXC_RESOURCE`)** right after `SteamAPI_ISteamRemoteStorage_FileExists` / `SteamAPI_ISteamNetworking_IsP2PPacketAvailable`.
+**Status:** Terraria 1.4.6.2 **boots cleanly through Mono → SDL3 → FNA3D (Metal / Apple A15 GPU) → FAudio (CoreAudio), loads full English UI, saves preferences, creates characters (`Test.plr`), generates & saves worlds (`The_Cursed_Crick_of_Compost.wld`, 2.9 MB), and runs in-game on Apple TV 4K** at ~1.25–1.43 GB footprint (~670–840 MB free under the hard 2,098 MB tvOS Jetsam cap). Bluetooth controller hotswap is implemented and installed.
 
 ---
 
@@ -247,20 +247,51 @@ Root cause: `Vendor/Mono/bcl/System.Drawing.dll` is a 20 KB .NET 9 facade withou
 Fix (`dd_mono_host.mm`):
 - Updated `collect_tpa_assemblies()` to prefer the game's `System.Drawing.dll` over the BCL facade when present (while keeping core .NET 9 facades like `mscorlib.dll` / `System.dll` / `System.Core.dll` from `bcl_dir`).
 
-### 3.14 Current blockers discovered in Xcode (unfixed)
-1. **tvOS Jetsam memory limit (`EXC_RESOURCE: high watermark memory limit exceeded`, 2.05 GB / 2098 MB):**
-   - Observed right after `SteamAPI_ISteamRemoteStorage_FileExists` and `SteamAPI_ISteamNetworking_IsP2PPacketAvailable`, while running at ~14 FPS in `mono_interp_exec_method` → `_platform_memmove`.
-   - `Config/` currently has no entitlements plist (so `com.apple.developer.kernel.increased-memory-limit` is not enabled).
-   - Investigate *why* Terraria uses 2.05 GB (SGen heap vs `LzxDecoder` allocations vs `SDL_GPU` Metal staging/textures) before relying on increased memory limit.
-2. **Slow loading in pure-C# `LzxDecoder.Decompress` under Mono interpreter:**
-   - LLDB confirmed `imethod` during the sunflower stutter/pause was `Microsoft.Xna.Framework.Content.LzxDecoder:Decompress(Stream,int,Stream,int)`.
-   - Checked `/Users/michael/DroidDeckLibrary/steamapps/common/Terraria/Content`: **15,119 of 16,005 `.xnb` files (55.8 MB) are LZX-compressed.**
-   - Pre-decompressing `.xnb` files (once on the Mac connector or during cache sync) will bypass `LzxDecoder.Decompress` completely because FNA reads uncompressed `.xnb` natively.
-3. **Non-fatal warning / remaining gaps:**
-   - `Newtonsoft.Json` throws `TypeLoadException: System.Security.Permissions.ReflectionPermission` in `Terraria.IO.Preferences.Save` (config.json save fails, does not block boot).
-   - `Failed to load language file: Terraria.Localization.Content.en-US.Items.json` still prints at startup.
-   - Steam calls still hitting `dd_steam_noop_zero`: `GetSteamID`, `IsSteamRunningOnSteamDeck`, `ISteamUGC_*`, `ISteamRemoteStorage_FileExists`, `ISteamNetworking_IsP2PPacketAvailable`.
-   - Note: temporary `SIGUSR2` heartbeat/sampler was removed from `dd_mono_host.mm` after confirming `LzxDecoder.Decompress` (rebuild/reinstall needed so Xcode doesn't pause on `SIGUSR2` from the previous binary).
+### 3.14 Resolved this session — memory limit, Newtonsoft.Json, WindowsBase, tvOS keyboard, & Bluetooth controller hotswap
+
+#### A. Hard tvOS Jetsam limit (2,098 MB) + `B4G4R4A4_UNORM` texture packing + disk swapfile
+- **Entitlement check:** Added `Config/DroidDeckTV.entitlements` with `com.apple.developer.kernel.increased-memory-limit = true` and wired `CODE_SIGN_ENTITLEMENTS` in `Scripts/generate_xcodeproj.py`. Verified signed into the app, **but** `os_proc_available_memory() + phys_footprint` confirmed tvOS still enforces a hard **`2098.0 MB`** foreground cap (`increased-memory-limit` is iOS/iPadOS only).
+- **Root cause found with `[DDMem]` telemetry & XNB scan:**
+  - Mono's SGen heap stayed healthy (325–573 MB, dropping back to 371 MB on GC).
+  - Native memory grew monotonically at ~60 MB/2s from 111 MB → 1,569.7 MB because Terraria's 16,005 `.xnb` files decompress to **2,490.4 MB** (`Images/`: 2,099.1 MB across 15,134 files; `Fonts/`: 214.3 MB across 5 files, `Death_Text.xnb` alone is 118.6 MB; `Sounds/`: 176.9 MB).
+- **General fix (applies to every FNA/XNA/SDL_GPU indie game) in `.build-upstream/src/FNA3D/src/FNA3D_Driver_SDL.c`:**
+  - **16-bit texture packing (`DD_TEX_PACK_16BIT=1`):** Non-render-target `RGBA8` `Texture2D` assets ≥ 4×4 are created as `SDL_GPU_TEXTUREFORMAT_B4G4R4A4_UNORM` (2 B/px, 2× lower GPU RAM; `SDL_gpu_metal.m` uses Metal hardware swizzle on tvOS 13+). `GetTextureData2D` expands back to `RGBA8` on readback. Cut native memory by **~562 MB** immediately.
+  - **User-space LRU disk swapfile (`DD_TEX_SWAP_DIR=<Caches>/DroidDeckSwap`, `DD_TEX_SWAP_KEEP_FREE_MB=550`):** Full single-mip non-render-target 2D uploads are written via `pwrite()` to `textures.swap` (wiped fresh on launch). When `os_proc_available_memory()` drops below 550 MB, unbound cold textures are released from Metal (`SDL_ReleaseGPUTexture` + `SDLGPU_INTERNAL_FlushUploadCommands`, zero readback stall) and faulted back via `pread()` on next bind. Sub-rect updates invalidate the swap slot.
+  - Result: evicted **~2,164–2,190 textures (~192 MB)** automatically at ~1.50 GB footprint, dropping footprint to **1,243–1,389 MB** (and **1,425–1,428 MB in-game**, ~670 MB free).
+- Rebuilt `.build-upstream/build/fna3d-tvos-sdl3/libFNA3D.a` → `Vendor/tvos/lib/libFNA3D.a`.
+- **Monitor thread fix:** Removed `mono_gc_get_*` calls from `start_memory_monitor()` in `dd_mono_host.mm` after an unattached `std::thread` crashed inside `sgen_gc_lock` / `copy_stack_data`. Monitor now calls only pure Mach/OS APIs (`task_vm_info`, `os_proc_available_memory()`).
+
+#### B. `Newtonsoft.Json` `ReflectionPermission` `TypeLoadException` & missing localization
+- Symptom: Raw fallback UI keys (`UI.New`, `Error.Error`, `Failed to load language file: Terraria.Localization.Content.en-US.Items.json`), `Error.UnableToWritePreferences`, and `Terraria: Error` popup when clicking **New Character**.
+- Root cause: Terraria bundles .NET Framework `Newtonsoft.Json 10.0.0.0`. `JsonTypeReflector.get_DynamicCodeGeneration()` is the **only** method in the entire DLL referencing `System.Security.Permissions.ReflectionPermission` (removed in .NET 9). Pre-seeding `_dynamicCodeGeneration = false` alone failed because Mono resolves all `TypeRef`s when loading the method.
+- Fix (`dd_mono_host.mm` `extract_embedded_dll_resources`): Matched the exact 16-byte method signatures at `0x20a30` (`get_DynamicCodeGeneration`) and `0x20ab8` (`get_FullyTrusted`) and patched both to 3-byte tiny IL getters: `0A 16 2A` (`ldc.i4.0; ret`) and `0A 17 2A` (`ldc.i4.1; ret`).
+- Result: Zero `ReflectionPermission` / `TypeLoadException` errors, full English UI loaded, `config.json`, `input profiles.json`, `favorites.json`, `Test.plr`, and worlds save cleanly.
+
+#### C. Post-world-gen crash: `System.IO.FileFormatException` in `WindowsBase`
+- Symptom: After generating & saving `The_Cursed_Crick_of_Compost.wld` (2.9 MB), entering World Select threw `TypeLoadException` for `System.IO.FileFormatException` in `Terraria.Main.LoadWorlds()`.
+- Root cause: Same shadowing pattern as `System.Drawing.dll` — `Vendor/Mono/bcl/WindowsBase.dll` is a 16 KB .NET 9 facade (`TypeDefs: ['.<Module>']`), shadowing Terraria's full 164 KB `WindowsBase.dll`.
+- Fix (`dd_mono_host.mm` `collect_tpa_assemblies`): Added `"WindowsBase.dll"` to `is_desktop_override`.
+
+#### D. tvOS on-screen keyboard (`UISystemInputViewController`)
+- Findings in `.build-upstream/src/SDL3/src/video/uikit/`:
+  - Added `controllerUserInteractionEnabled` handoff across all scene windows/VCs + `presentViewController:`/`dismissViewControllerAnimated:` hooks + `keyCommands` suppression + `SDL_uikitview.m` `pressesBegan`/`Ended`/`Cancelled` guard + `SDL_mfijoystick.m` `IOS_JoystickUpdate()` suppression when `SDL_UIKit_IsSystemOverlayActive()`.
+  - Confirmed via `[DDSDL]` logs that `UIKit_PumpEvents` ticked 3,000+ times (even with 16 ms `CFRunLoopRunInMode` + `[CATransaction flush]`) while `presentViewController:`'s completion block never fired — proving tvOS's `UISystemInputViewController` requires UIKit's top-level `UIApplicationMain` run loop (currently occupied by `mono_jit_exec` on `@MainActor`).
+- Pragmatic workaround for testing (`SDL_uikitviewcontroller.m` `startTextInput`): Suppressed the tvOS system keyboard unless `DD_ENABLE_TVOS_KEYBOARD=1`.
+
+#### E. Bluetooth controller hotswap (post-launch connect/reconnect)
+- Fix in `.build-upstream/src/SDL3/src/joystick/apple/SDL_mfijoystick.m`:
+  - `GCControllerDidConnectNotification` promotes newly-connected `extendedGamepad` controllers to index 0 ahead of `microGamepad` (Siri Remote) and logs `[DDSDL] controller connected` / `disconnected`.
+  - `IOS_JoystickQueryDevices()` syncs live `[GCController controllers]` and sorts `extendedGamepad` ahead of `microGamepad`.
+  - `IOS_JoystickUpdate()` mirrors an active `extendedGamepad` (left stick / D-pad / A, B, X, Menu) onto the Siri Remote's slot if the game opened slot 0 with the Remote before the Bluetooth controller connected.
+- Fix in `Sources/App/AppViewModel.swift`: Added `.GCControllerDidDisconnect` observer and preferred `extendedGamepad` over `microGamepad` in `bindControllers()`.
+- Rebuilt `.build-upstream/build/sdl3-tvos/libSDL3.a` → `Vendor/tvos/lib/libSDL3.a`.
+
+#### F. Remaining known gaps
+- **Slow initial load in pure-C# `LzxDecoder.Decompress` under Mono interpreter** (15,119 / 16,005 `.xnb` files, 55.8 MB compressed).
+- **Custom in-app keyboard / background game thread:** Needed to replace the suppressed tvOS OS keyboard (`DD_ENABLE_TVOS_KEYBOARD=1` only works once `mono_jit_exec` runs off `@MainActor`).
+- **Steam calls still hitting `dd_steam_noop_zero`:** `GetSteamID`, `IsSteamRunningOnSteamDeck`, `ISteamUGC_*`, `ISteamRemoteStorage_*` (`FileExists`, `GetFileCount`, `FileWriteStream*`), `ISteamNetworking_IsP2PPacketAvailable`, `ISteamInput_RunFrame`, `ISteamInput_GetControllerForGamepadIndex`, `ISteamUserStats_StoreStats`.
+- **Minor:** `SDL_uikitviewcontroller.m` / `SDL_uikitevents.m` still carry temporary `[DDSDL] UIKit_PumpEvents overlay tick` logging when `DD_ENABLE_TVOS_KEYBOARD=1`.
+- **Sim libs:** `Vendor/tvossim/lib/libSDL3.a` and `Vendor/tvossim/lib/libFNA3D.a` were not rebuilt with this session's edits (only device `Vendor/tvos/lib/`).
 
 ---
 
@@ -268,15 +299,25 @@ Fix (`dd_mono_host.mm`):
 
 Key files touched this session:
 - `Runtime/DDMonoHost/src/dd_mono_host.mm` — all the dl_load/dl_symbol logic,
-  Steam shims, exception hook, crash handler, FNA3D driver env, SDL logging,
-  AOT module registration (`mono_aot_module_System_Private_CoreLib_info`),
-  TPA collection/dedup, `MONO_AOT_MODE_INTERP`, `dd_mono_selftest`.
-- `Scripts/generate_xcodeproj.py` — linker flags (see below), regenerate with
+  Steam shims, exception hook, crash handler, FNA3D driver env + `DD_TEX_PACK_16BIT` / `DD_TEX_SWAP_DIR`,
+  `[DDMem]` monitor thread (pure Mach/OS APIs), `Newtonsoft.Json` 3-byte IL patcher,
+  `System.Drawing.dll` & `WindowsBase.dll` desktop overrides, `SkipAssemblyLoad = true`,
+  `SDL_GetBasePath` override, `MONO_AOT_MODE_INTERP`, `dd_mono_selftest`.
+- `Config/DroidDeckTV.entitlements` — added `com.apple.developer.kernel.increased-memory-limit = true`
+  (wired into `Scripts/generate_xcodeproj.py`; confirmed tvOS still enforces 2,098 MB cap).
+- `.build-upstream/src/FNA3D/src/FNA3D_Driver_SDL.c` — `B4G4R4A4_UNORM` texture packing +
+  LRU disk swapfile (`textures.swap`); rebuilt into `Vendor/tvos/lib/libFNA3D.a`.
+- `.build-upstream/src/SDL3/src/video/uikit/SDL_uikitviewcontroller.m`,
+  `SDL_uikitview.m`, `SDL_uikitevents.m`, and `src/joystick/apple/SDL_mfijoystick.m` —
+  tvOS overlay input handoff, `DD_ENABLE_TVOS_KEYBOARD` gate, and Bluetooth controller hotswap;
+  rebuilt into `Vendor/tvos/lib/libSDL3.a`.
+- `Scripts/generate_xcodeproj.py` — linker flags + `CODE_SIGN_ENTITLEMENTS`, regenerate with
   `python3 Scripts/generate_xcodeproj.py` after editing.
 - `Config/Info.plist` — `NSLocalNetworkUsageDescription`, `NSAllowsLocalNetworking`,
   `UIApplicationSupportsIndirectInputEvents`.
-- `Sources/App/AppViewModel.swift` — main-thread launch (Task { @MainActor }),
-  host connection guard before Mono launch, refreshInstalledStatuses fixes.
+- `Sources/App/AppViewModel.swift` — main-thread launch (`Task { @MainActor }`),
+  host connection guard before Mono launch, `refreshInstalledStatuses` fixes,
+  `.GCControllerDidDisconnect` observer, and `extendedGamepad` preference in `bindControllers()`.
 - `Sources/UI/GameSessionView.swift` — launchErrorMessage display.
 - `Connector/` — companion server (unchanged this session).
 - `Vendor/tvos/lib` & `Vendor/tvossim/lib` — binary vendor libs updated
@@ -332,16 +373,19 @@ other symbols on the kSteamDllTag handle         -> logged once ("[DDMono] steam
 
 ## 5. What was verified on device
 
-- ✅ `generic/platform=tvOS` — BUILD SUCCEEDED (note: rebuild needed after removing temporary `SIGUSR2` sampler)
+- ✅ `generic/platform=tvOS` — BUILD SUCCEEDED & installed on `00008110-001A11560EA8201E`
 - ✅ Symbol check & embedded DLL extraction: all 10 embedded DLLs extracted into `.dd_extracted_dlls/`
 - ✅ Steam init (`SteamInternal_SteamAPI_Init -> OK (0)` + `UserStatsReceived_t` delivered)
 - ✅ `SDL_GetBasePath` override → `PixelShader` loaded
 - ✅ `SDL_GPU Driver: Metal` (`Apple A15 GPU`), `SDL Audio Driver: coreaudio` (main menu music plays)
 - ✅ `ChromaInitializer.Load()` passed (Razer/Corsair/Logitech/SteelSeries skipped/initialized cleanly)
 - ✅ `Terraria.Main.SkipAssemblyLoad = true` bypassed `ForceJITOnAssembly` SIGSEGV
-- ✅ `System.Drawing.dll` game override passed `CaptureManager.DrawTick()` `ImageFormat` check
-- ✅ Spinning sunflower splash renders on Apple TV (~14 FPS in Xcode gauge)
-- ❌ Hits **tvOS Jetsam 2098 MB memory limit (`EXC_RESOURCE`)** at 2.05 GB after `SteamAPI_ISteamNetworking_IsP2PPacketAvailable`
+- ✅ `System.Drawing.dll` & `WindowsBase.dll` game overrides passed `CaptureManager.DrawTick()` & `Main.LoadWorlds()`
+- ✅ `Newtonsoft.Json` IL patch fixed localization (full English UI), `config.json` / `input profiles.json` saving, and character creation
+- ✅ `B4G4R4A4_UNORM` packing + `Library/Caches/DroidDeckSwap/textures.swap` LRU swapfile kept Terraria **well under 2,098 MB** (~1.25–1.43 GB, ~670–840 MB free)
+- ✅ Character created (`Test.plr`), world generated & saved (`The_Cursed_Crick_of_Compost.wld`, 2.9 MB), **in-game gameplay verified on Apple TV 4K**
+- 🟡 Bluetooth controller hotswap implemented & installed (ready to verify mid-game connect/reconnect)
+- ⏸ tvOS OS keyboard temporarily suppressed (`DD_ENABLE_TVOS_KEYBOARD != 1`) pending custom in-app keyboard or worker-thread `mono_jit_exec`
 
 ---
 
@@ -349,40 +393,36 @@ other symbols on the kSteamDllTag handle         -> logged once ("[DDMono] steam
 
 Latest progression on device:
 ```
+[DDMono] IL-patched Newtonsoft.Json (DynamicCodeGeneration=false, FullyTrusted=true)
+[DDMono] TPA: preferring game WindowsBase.dll over BCL facade
 [DDMono] TPA: preferring game System.Drawing.dll over BCL facade
 [DDMono] set Terraria.Main.SkipAssemblyLoad = true
-SDL v3005003.SDL-3.5.3-1c9049e
-FNA3D v26.12.0
-FAudio v26.12.0
-[DDMono] dl_symbol: overriding SDL_GetBasePath -> '.../Library/Caches/DroidDeckTV/SteamLibrary/steamapps/common/Terraria/'
-SDL Video Driver: uikit
-[DDMono] SteamInternal_SteamAPI_Init -> OK (0)
-[DDMono] steam: RequestCurrentStats -> queued UserStatsReceived_t
-[DDMono] steam: ManualDispatch delivered UserStatsReceived_t (1101)
-SDL_GPU Driver: Metal
-Metal Device: Apple A15 GPU
-SDL Audio Driver: coreaudio
-Razer Chroma / Corsair / Logitech RGB not supported (skipped cleanly)
-[DDMono] steam noop: 'SteamAPI_ISteamRemoteStorage_FileExists'
-[DDMono] steam noop: 'SteamAPI_ISteamNetworking_IsP2PPacketAvailable'
--> Xcode: EXC_RESOURCE (RESOURCE_TYPE_MEMORY: high watermark memory limit exceeded) (limit=2098 MB) at 2.05 GB, 14 FPS
+SDL v3005003.SDL-3.5.3-1c9049e / FNA3D v26.12.0 / FAudio v26.12.0
+[DDMono] dl_symbol: overriding SDL_GetBasePath -> '.../Terraria/'
+SDL Video Driver: uikit | SDL_GPU Driver: Metal (Apple A15 GPU) | SDL Audio Driver: coreaudio
+[DDFNA] 16-bit texture packing enabled (RGBA8 -> B4G4R4A4_UNORM)
+[DDFNA] texture swapfile active at '.../Library/Caches/DroidDeckSwap/textures.swap' (keep_free=550 MB)
+[DDFNA] swap evicted 2164-2190 textures (192.0-192.7 MB); avail=784-818 MB
+[DDSDL] startTextInput suppressed on tvOS (DD_ENABLE_TVOS_KEYBOARD != 1)
+Creating world - Seed: 1366802485, Width: 4200, Height: 1200, Evil: -1, Difficulty: 0
+[DDMem] footprint=1425.0 MB avail=673.0 MB (cap=2098.0 MB) res=1115.4 MB   (in-game!)
 ```
 
 ---
 
 ## 7. Next steps for the following agent
 
-1. **Rebuild and reinstall `DroidDeckTV.app`** (the temporary `SIGUSR2` sampler was removed from `dd_mono_host.mm` after confirming `LzxDecoder.Decompress`).
-2. **Investigate & fix the 2.05 GB memory spike (tvOS 2098 MB Jetsam limit):**
-   - Profile memory growth during startup in Xcode Instruments (**Allocations** / **VM Tracker** / **Metal System Trace**) to separate Mono SGen heap vs `LzxDecoder` managed buffers vs `SDL_GPU` Metal textures/staging buffers.
-   - Check `FNA3D` `SDL_GPU` driver staging/transfer buffer reuse and SGen GC aggressiveness (`MONO_GC_PARAMS`).
-   - Optionally evaluate adding `com.apple.developer.kernel.increased-memory-limit` in a tvOS entitlements plist (only after understanding the 2.05 GB usage).
-3. **Pre-decompress LZX `.xnb` files** (15,119 / 16,005 files, 55.8 MB in `Terraria/Content/`):
-   - Unblocking/speeding up `LzxDecoder.Decompress` (e.g. decompress once in `Connector/` or cache sync) will dramatically cut load time and temporary allocation churn under Mono's interpreter.
-4. **Optional cleanups:**
-   - Look into `Newtonsoft.Json` `ReflectionPermission` `TypeLoadException` in `Terraria.IO.Preferences.Save`.
+1. **Pre-decompress LZX `.xnb` files** (15,119 / 16,005 files, 55.8 MB in `Terraria/Content/`):
+   - Bypassing `LzxDecoder.Decompress` (once in `Connector/` or during cache sync) will dramatically cut load time and temporary allocation churn under Mono's interpreter.
+2. **Verify Bluetooth controller hotswap mid-game** (and optionally expand `IOS_JoystickUpdate` mirroring if more buttons are needed on Remote-first launches).
+3. **Custom in-app keyboard or worker-thread `mono_jit_exec`:**
+   - Either build a lightweight in-app keyboard overlay (user-suggested) or move `mono_jit_exec` off `@MainActor` so UIKit owns the top-level run loop and `UISystemInputViewController` works natively (`DD_ENABLE_TVOS_KEYBOARD=1`).
+4. **Optional cleanups / parity:**
+   - Rebuild `Vendor/tvossim/lib/{libSDL3.a,libFNA3D.a}` if simulator testing is needed.
+   - Generalize the `is_desktop_override` list in `dd_mono_host.mm` / `Newtonsoft.Json` IL patch for other indie XNA/FNA games.
+   - Remove the temporary `[DDSDL] UIKit_PumpEvents overlay tick` printf when cleaning up SDL3 patches.
    - Note `Terraria/client-crashlog.txt` can be pulled anytime via `xcrun devicectl device copy from --domain-type appDataContainer --domain-identifier com.droiddeck.appletv`.
-   - Keep `[DDMono]` diagnostics in place; they were essential across rounds.
+   - Keep `[DDMono]`, `[DDFNA]`, `[DDMem]`, and `[DDSDL]` diagnostics in place.
 
 ---
 
@@ -395,3 +435,81 @@ Razer Chroma / Corsair / Logitech RGB not supported (skipped cleanly)
 - Tests: `cd Connector && python3 -m unittest discover -s tests -v`
 - Decompiler helpers (installed transiently in `/tmp/pylibs`): `dnfile`, `dncil`
   via `PYTHONPATH=/tmp/pylibs python3` for inspecting Terraria.exe/Steamworks.NET.dll.
+
+---
+
+## 9. Recent Additions — Full Steam Library Sync, Search/Filters, Uninstall & macOS Depot Guard
+
+Implemented and verified (host unit tests + unsigned `generic/platform=tvOS` build succeeded; **note:** old Connector PID `3493` was stopped — restart the Connector daemon so it serves `DELETE /api/v1/games/<appID>`):
+
+- **Full Steam Library Discovery (`Sources/SteamClient/SteamCMClient.swift`, `Sources/SteamClient/SteamModels.swift`):**
+  - `fetchOwnedGames(knownAppIDs:)` now calls `Player.GetOwnedGames#1` (with corrected protobuf fields: `4` = `playtime_forever`, `11` = `rtime_last_played`) and falls back to `ClientLicenseList` → `ClientPICSAccessTokenRequest` (package & app tokens) → `ClientPICSProductInfoRequest` whenever `< 5` games are returned.
+  - Fixed `CMsgClientPICSProductInfoResponse` `packages` field number (`3`, not `2` which is `unknown_appids`).
+  - Added multi-packet accumulation until `response_pending` (field `6`) is `false`.
+  - Handled 4-byte `uint32` prefix header before Binary KeyValues (VDF) in `PackageInfo.buffer`.
+  - Added `headerEResult` (field `15`) check on `EMsg.serviceMethodResponse` and `SteamCMError.requestRejected(context:eResult:)` (plus `[DDSteam]` console logs).
+  - Verified on device: **266 packages → 734 appIDs → 210 Steam games synced**.
+- **Search, Generic Filters, Sorting & Download UI (`Sources/UI/LibraryHomeView.swift`, `Sources/App/AppViewModel.swift`, `Sources/UI/GameDetailView.swift`):**
+  - Live search by title, AppID, or install directory with clear button.
+  - Horizontal scrollable filter chips: `All Games`, `Installed`, `Not Installed`, `On Host`, `TV Cache`, `.NET / FNA`, `OpenGL → Metal`, `Vulkan → Metal`, `Native Metal`.
+  - Sort menu: `Installed First`, `Name A–Z`, `Recently Played`, `Most Played`, `RAM Estimate`.
+  - Visible match count, active download progress banner, mini card progress bars, playtime display, empty-state reset view, `lastError` / `libraryStatusMessage` banner, and accented **Refresh** / **Sort** buttons.
+- **Uninstall Function:**
+  - `Connector/droiddeck_connector/server.py`: `DELETE /api/v1/games/<appID>` (deletes only `connector_library` installs inside `library_dir/steamapps/common` + `appmanifest_<appID>.acf`; preserves `DroidDeckSaves/<appID>`; returns `403` for `steam_desktop` games).
+  - `ConnectorClient.uninstallGameOnHost`, `SteamCDNDownloader.uninstallLocalGame`, `AppViewModel.uninstallGame`, and destructive **Uninstall / Clear Cache** button with confirmation alert in `GameDetailView`.
+- **Depot Selection & macOS-Only Blocking (`SteamCMClient.swift`):**
+  - `fetchDepotPlan` skips `dlcappid` depots, non-global `realm` depots (e.g., `steamchina`), and **macOS-only** depots (`isMacOnlyOSList(_:)` — throws `SteamCMError.macOSOnlyUnsupported(name:)` if no Linux/Windows/shared depot exists).
+  - Fixed OS fallback: when no depot explicitly matches `preferOS` (`linux`), selects `windows` + OS-agnostic depots instead of dropping Windows depots.
+  - `preferredExecutable` skips macOS-only launch entries and `.app`/`.dmg` paths.
+
+---
+
+## 10. Roadmap & Implementation Plan — 2D DX8/DX9 (`PE32` x86-32) Support
+
+### Goal & Realistic Feasibility on Apple TV 4K (3rd gen / A15)
+
+The **A15 GPU + Metal** can easily render DX9. The real bottlenecks are **tvOS's no-JIT restriction (`W^X`)**, **32-bit x86 (`PE32`)** binaries (current `DDFEXInterpreter` targets x86-64 `PE32+`), and the **hard 2,098 MB tvOS Jetsam RAM cap**.
+
+| Target Game | Engine / API | Arch | Est. RAM | Feasibility on No-JIT tvOS |
+| :--- | :--- | :--- | :--- | :--- |
+| **Peggle Deluxe** | PopCap Framework (DX8/DX9, 2D) | x86-32 | ~100 MB | **Realistic** — minimal 2D draw loop, low CPU load |
+| **Plants vs. Zombies GOTY** | PopCap Framework (DX8/DX9, 2D) | x86-32 | ~150–250 MB | **Realistic** — lightweight 2D sprites & audio |
+| **FNAF: Pizzeria Simulator** | Clickteam Fusion 2.5 (DX9, 2D) | x86-32 | ~250–500 MB | **Realistic** — simple 2D scene/video/audio, modest CPU |
+| **Fallout 3** | Gamebryo + Havok (DX9, 3D) | x86-32 | Tight vs. 2,098 MB | **Deferred / unlikely playable** — heavy Havok physics, AI, & streaming under no-JIT x86-32 interpretation will likely be single-digit FPS |
+
+### Phased Implementation Plan
+
+#### Phase 1 — `PE32` Loader & x86-32 Support in `DDFEXInterpreter`
+- **Inspect target binaries first:** Dump the import tables (`PEInspector.swift` / `pefile` / `llvm-objdump`) of *Peggle Deluxe*, *PvZ GOTY*, and *FNAF: Pizzeria Simulator* to get the exact DLL/API allowlist and confirm whether each uses `d3d8.dll`, `d3d9.dll`, or `ddraw.dll`.
+- **PE32 loading (`Runtime/DDWineDarwin/src/pe_loader.cpp`):**
+  - Support `IMAGE_FILE_MACHINE_I386` (`0x014C`) and `PE32` optional header (`0x010B`).
+  - Handle 32-bit base relocations (`IMAGE_REL_BASED_HIGHLOW`), 32-bit IAT/INT thunks, and TLS callbacks (`IMAGE_TLS_DIRECTORY32`).
+  - Map 32-bit `FS:[0]` TEB/SEH chain (required by MSVC CRT startup and exception handling in PopCap/Clickteam binaries).
+- **x86-32 CPU execution (`Runtime/DDFEXInterpreter/`):**
+  - Add 32-bit compatibility mode decoding (32-bit default operand/address size, `PUSH`/`POP` 32-bit, `CALL`/`RET` rel32, `LEA`, string ops `REP MOVSB/STOSD`).
+  - Implement essential `x87` FPU stack operations and `SSE`/`SSE2` scalar instructions used by MSVC 32-bit math/physics/sprite transforms.
+  - Support 32-bit calling conventions (`__stdcall`, `__cdecl`, `__thiscall`, `__fastcall`) in thunk dispatch.
+
+#### Phase 2 — Minimal Win32 / Audio / Input Thunk Layer (`DDWineDarwin`)
+Implement only the APIs actually imported by the target 2D games (avoid full Wine bloat):
+- **`kernel32.dll`:** File I/O (`CreateFileA/W`, `ReadFile`, `WriteFile`, `SetFilePointer`, `GetFileSize`), heap/virtual memory (`VirtualAlloc`, `HeapAlloc`, `HeapCreate`), threads/sync (`CreateThread`, `InitializeCriticalSection`, `Enter/LeaveCriticalSection`, `WaitForSingleObject`), timing (`QueryPerformanceCounter`, `timeGetTime`, `GetTickCount`, `Sleep`), module/TLS/CRT helpers (`GetProcAddress`, `LoadLibraryA/W`, `TlsAlloc/Get/Set`).
+- **`user32.dll` & `gdi32.dll`:** Window creation/message pump (`RegisterClassA/W`, `CreateWindowExA/W`, `PeekMessageA/W`, `GetMessageA/W`, `TranslateMessage`, `DispatchMessageA/W`, `DefWindowProcA/W`), cursor/rect/monitor queries, minimal GDI stubs (`GetDC`, `ReleaseDC`, `CreateCompatibleDC`, `BitBlt` if needed by splash/cursor).
+- **`winmm.dll` / `dsound.dll`:** Route PCM buffers and sound playback to **FAudio / CoreAudio** (reusing existing `libFAudio.a` already linked in the app).
+- **`ole32.dll` / `advapi32.dll` / `shell32.dll`:** Minimal COM init (`CoInitialize`, `CoCreateInstance` stubs), registry stubs (in-memory or JSON-backed inside app container/Connector saves), and save path redirection (`SHGetFolderPathA/W` → game `Saves/` folder synced with Connector).
+- **`steam_api.dll`:** Reuse/port the existing `kSteamShims` table from `dd_mono_host.mm` for 32-bit `cdecl` imports (AppID, stats callbacks, ownership = true).
+- **tvOS Input Mapping:** Map Bluetooth `GCController` / Siri Remote left stick + A/B buttons to synthetic Win32 cursor movement + `WM_LBUTTONDOWN`/`WM_LBUTTONUP` (essential for mouse-driven games like *Peggle* and *PvZ*).
+
+#### Phase 3 — Direct D3D8/D3D9 → Metal Graphics Backend
+Prefer a **thin direct backend** over `WineD3D → OpenGL → GL4ES/ANGLE → Metal` to minimize per-draw CPU overhead under no-JIT interpretation:
+- **Option A (recommended for 2D targets):** Implement a minimal `d3d9.dll` (and thin `d3d8.dll` → `d3d9.dll` shim) backed directly by **SDL_GPU (Metal)** or **Metal** (`DDVulkanBackend`-style exclusive framework loaded via `dlopen`).
+  - Cover the 2D core surface: `Direct3DCreate9`, `CreateDevice`, `CreateTexture`, `LockRect`/`UnlockRect`, `CreateVertexBuffer`/`IndexBuffer`, `SetTexture`, `SetTextureStageState`, `SetRenderState` (alpha blend, scissor, cull), `SetTransform`/`SetFVF`, `DrawPrimitiveUP`/`DrawIndexedPrimitiveUP`, `Clear`, `BeginScene`/`EndScene`, `Present`.
+  - Reuse a simple fixed-function Metal shader pair (position + diffuse color + optional texture) for PopCap/Clickteam 2D quads.
+- **Option B (if 3D/SM2+ shaders are later needed):** Evaluate **D9VK (DXVK D3D9) → MoltenVK → Metal** as an optional backend, keeping exclusive `dlopen` loading to stay within tvOS RAM limits.
+- **Memory safety:** Keep texture swap/16-bit packing option available for larger titles if RAM climbs past ~1.2 GB.
+
+#### Phase 4 — Incremental Bring-Up & Verification Order
+1. **Host tests first:** Add synthetic `PE32` x86-32 unit tests (`Tests/HostRunner/runtime_host_test.cpp`) verifying `stdcall`/`cdecl`, `FS:[0]` SEH, `x87`/SSE2 ops, and a stubbed `Direct3DCreate9` → `Present` loop.
+2. **Peggle Deluxe:** First real target — simplest PopCap loop, validates PE32 + x86-32 + 2D D3D8/D3D9→Metal + cursor mapping + audio.
+3. **Plants vs. Zombies GOTY:** Validates richer PopCap sprites/audio, Steamworks wrapper (`steam_api.dll`), and Connector save sync.
+4. **FNAF: Pizzeria Simulator:** Validates Clickteam Fusion 2.5 runtime, DX9 rendering, fullscreen video/audio playback, and memory stability over extended sessions.
+5. **Fallout 3 (stretch / deferred):** Only evaluate after Phases 1–4 succeed and profiling shows interpreter throughput is viable; expect heavy Havok/Gamebryo CPU bottlenecks under no-JIT tvOS and likely tight 2,098 MB Jetsam margins.

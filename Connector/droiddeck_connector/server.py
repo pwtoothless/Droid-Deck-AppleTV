@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import platform
+import shutil
 import socket
 import threading
 import urllib.parse
@@ -235,6 +236,40 @@ class ConnectorRequestHandler(BaseHTTPRequestHandler):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(body)
             self._send_json(HTTPStatus.OK, {"saved": str(rel).replace("\\", "/"), "bytes": len(body)})
+            return
+
+        self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
+
+    def do_DELETE(self) -> None:  # noqa: N802
+        parsed = urllib.parse.urlparse(self.path)
+        parts = [p for p in parsed.path.split("/") if p]
+        if len(parts) == 4 and parts[:3] == ["api", "v1", "games"]:
+            try:
+                app_id = int(parts[3])
+            except ValueError:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid appID"})
+                return
+            game = self.state.find_game(app_id)
+            if not game:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Game not found on host"})
+                return
+            if game.source != "connector_library":
+                self._send_json(
+                    HTTPStatus.FORBIDDEN,
+                    {"error": "Refusing to delete games from your desktop Steam library. Uninstall them via Steam instead."},
+                )
+                return
+            allowed_common = (self.state.library_dir / "steamapps" / "common").resolve()
+            target = Path(game.installPath).resolve()
+            if not str(target).startswith(str(allowed_common) + os.sep):
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Refusing to delete path outside Connector library"})
+                return
+            if target.is_dir():
+                shutil.rmtree(target)
+            acf = self.state.library_dir / "steamapps" / f"appmanifest_{app_id}.acf"
+            if acf.is_file():
+                acf.unlink()
+            self._send_json(HTTPStatus.OK, {"uninstalled": app_id, "name": game.name})
             return
 
         self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})

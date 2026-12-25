@@ -154,6 +154,63 @@ struct SwiftHostTests {
         ProtoWire.appendBytes(&picsResp, field: 1, value: appEntry)
         let apps = SteamCMClient.parseRawPICSApps(picsResp)
         assertTrue(apps[105600]?["common", "name"]?.value == "Terraria", "PICS buffer field 5 parse")
+
+        // Test Player.GetOwnedGames#1 protobuf parsing
+        var ownedGame1 = Data()
+        ProtoWire.appendVarint(&ownedGame1, field: 1, value: 105600)
+        ProtoWire.appendString(&ownedGame1, field: 2, value: "Terraria")
+        ProtoWire.appendVarint(&ownedGame1, field: 4, value: 120) // playtime_forever
+        ProtoWire.appendVarint(&ownedGame1, field: 11, value: 1700000000) // rtime_last_played
+
+        var ownedGame2 = Data()
+        ProtoWire.appendVarint(&ownedGame2, field: 1, value: 413150)
+        ProtoWire.appendString(&ownedGame2, field: 2, value: "Stardew Valley")
+        ProtoWire.appendVarint(&ownedGame2, field: 4, value: 600) // playtime_forever
+
+        var ownedResp = Data()
+        ProtoWire.appendVarint(&ownedResp, field: 1, value: 2)
+        ProtoWire.appendBytes(&ownedResp, field: 2, value: ownedGame1)
+        ProtoWire.appendBytes(&ownedResp, field: 2, value: ownedGame2)
+
+        let ownedGames = SteamCMClient.parseOwnedGamesResponse(ownedResp)
+        assertTrue(ownedGames.count == 2, "Parsed 2 owned games")
+        assertTrue(ownedGames[0].appID == 105600 && ownedGames[0].name == "Terraria" && ownedGames[0].playtimeMinutes == 120, "Owned game 1 fields")
+        assertTrue(ownedGames[1].appID == 413150 && ownedGames[1].name == "Stardew Valley" && ownedGames[1].playtimeMinutes == 600, "Owned game 2 fields")
+        assertTrue(ownedGames[0].lastPlayed != nil, "Owned game 1 lastPlayed")
+
+        // Test PICS package appids parsing (text VDF)
+        let pkgVDF = "\"packageinfo\" { \"appids\" { \"0\" \"105600\" \"1\" \"413150\" } }"
+        var pkgEntry = Data()
+        ProtoWire.appendVarint(&pkgEntry, field: 1, value: 12345)
+        ProtoWire.appendString(&pkgEntry, field: 5, value: pkgVDF)
+        var pkgResp = Data()
+        ProtoWire.appendBytes(&pkgResp, field: 3, value: pkgEntry) // field 3 = packages
+        let pkgAppIDs = SteamCMClient.parsePICSPackageAppIDs(pkgResp)
+        assertTrue(pkgAppIDs == [105600, 413150], "Parsed PICS package appIDs")
+
+        // Also test Binary VDF PackageInfo with 4-byte prefix header
+        var binPkg = Data([0x01, 0x00, 0x00, 0x00]) // 4-byte prefix
+        binPkg.append(0x00)
+        binPkg.append(Data("12345\0".utf8))
+        binPkg.append(0x00)
+        binPkg.append(Data("appids\0".utf8))
+        binPkg.append(0x02)
+        binPkg.append(Data("0\0".utf8))
+        var terrariaLE = Int32(105600).littleEndian
+        binPkg.append(Data(bytes: &terrariaLE, count: 4))
+        binPkg.append(contentsOf: [0x08, 0x08])
+        var binEntry = Data()
+        ProtoWire.appendVarint(&binEntry, field: 1, value: 12345)
+        ProtoWire.appendBytes(&binEntry, field: 5, value: binPkg)
+        var binResp = Data()
+        ProtoWire.appendBytes(&binResp, field: 3, value: binEntry)
+        assertTrue(SteamCMClient.parsePICSPackageAppIDs(binResp) == [105600], "Parsed 4-byte-prefixed Binary KV package appIDs")
+
+        assertTrue(SteamCMClient.isMacOnlyOSList("macos"), "macos is mac-only")
+        assertTrue(SteamCMClient.isMacOnlyOSList("osx"), "osx is mac-only")
+        assertTrue(!SteamCMClient.isMacOnlyOSList("windows,macos"), "windows+macos is supported")
+        assertTrue(!SteamCMClient.isMacOnlyOSList("linux"), "linux is supported")
+        assertTrue(!SteamCMClient.isMacOnlyOSList(""), "empty oslist is shared/supported")
     }
 
     static func testLargeManifestUnzipAndDecrypt() throws {

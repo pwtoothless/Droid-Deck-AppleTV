@@ -81,6 +81,7 @@ public struct SteamGame: Identifiable, Codable, Equatable, Sendable {
     public var isDotNetCLR: Bool
     public var estimatedRamMB: Int
     public var lastPlayed: Date?
+    public var playtimeMinutes: Int?
     public var buildID: String?
 
     public var id: UInt32 { appID }
@@ -117,6 +118,7 @@ public struct SteamGame: Identifiable, Codable, Equatable, Sendable {
         isDotNetCLR: Bool = false,
         estimatedRamMB: Int = 950,
         lastPlayed: Date? = nil,
+        playtimeMinutes: Int? = nil,
         buildID: String? = nil
     ) {
         self.appID = appID
@@ -131,6 +133,7 @@ public struct SteamGame: Identifiable, Codable, Equatable, Sendable {
         self.isDotNetCLR = isDotNetCLR
         self.estimatedRamMB = estimatedRamMB
         self.lastPlayed = lastPlayed
+        self.playtimeMinutes = playtimeMinutes
         self.buildID = buildID
     }
 }

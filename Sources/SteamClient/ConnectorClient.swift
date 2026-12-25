@@ -131,6 +131,13 @@ public actor ConnectorClient {
         return try JSONDecoder().decode(ConnectorGamesResponse.self, from: data).games
     }
 
+    public func uninstallGameOnHost(baseURL: URL, appID: UInt32) async throws {
+        var req = URLRequest(url: baseURL.appendingPathComponent("api/v1/games/\(appID)"))
+        req.httpMethod = "DELETE"
+        let (data, resp) = try await session.data(for: req)
+        try validateHTTP(resp, data: data)
+    }
+
     public func fetchManifest(baseURL: URL, appID: UInt32) async throws -> ConnectorManifestResponse {
         let url = baseURL.appendingPathComponent("api/v1/games/\(appID)/manifest")
         let (data, resp) = try await session.data(from: url)

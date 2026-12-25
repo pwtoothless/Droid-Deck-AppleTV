@@ -173,6 +173,45 @@ final class RuntimeAndSteamTests: XCTestCase {
         )
     }
 
+    func testOwnedGamesAndPackageAppIDParsing() throws {
+        var ownedGame1 = Data()
+        ProtoWire.appendVarint(&ownedGame1, field: 1, value: 105600)
+        ProtoWire.appendString(&ownedGame1, field: 2, value: "Terraria")
+        ProtoWire.appendVarint(&ownedGame1, field: 4, value: 185) // playtime_forever
+        ProtoWire.appendVarint(&ownedGame1, field: 11, value: 1700000000) // rtime_last_played
+
+        var ownedGame2 = Data()
+        ProtoWire.appendVarint(&ownedGame2, field: 1, value: 413150)
+        ProtoWire.appendString(&ownedGame2, field: 2, value: "Stardew Valley")
+
+        var ownedResp = Data()
+        ProtoWire.appendVarint(&ownedResp, field: 1, value: 2)
+        ProtoWire.appendBytes(&ownedResp, field: 2, value: ownedGame1)
+        ProtoWire.appendBytes(&ownedResp, field: 2, value: ownedGame2)
+
+        let ownedGames = SteamCMClient.parseOwnedGamesResponse(ownedResp)
+        XCTAssertEqual(ownedGames.count, 2)
+        XCTAssertEqual(ownedGames[0].appID, 105600)
+        XCTAssertEqual(ownedGames[0].playtimeMinutes, 185)
+        XCTAssertNotNil(ownedGames[0].lastPlayed)
+        XCTAssertEqual(ownedGames[1].appID, 413150)
+        XCTAssertEqual(ownedGames[1].name, "Stardew Valley")
+
+        let pkgVDF = "\"packageinfo\" { \"appids\" { \"0\" \"105600\" \"1\" \"413150\" } }"
+        var pkgEntry = Data()
+        ProtoWire.appendVarint(&pkgEntry, field: 1, value: 12345)
+        ProtoWire.appendString(&pkgEntry, field: 5, value: pkgVDF)
+        var pkgResp = Data()
+        ProtoWire.appendBytes(&pkgResp, field: 3, value: pkgEntry) // field 3 = packages
+        XCTAssertEqual(SteamCMClient.parsePICSPackageAppIDs(pkgResp), [105600, 413150])
+
+        XCTAssertTrue(SteamCMClient.isMacOnlyOSList("macos"))
+        XCTAssertTrue(SteamCMClient.isMacOnlyOSList("osx"))
+        XCTAssertFalse(SteamCMClient.isMacOnlyOSList("windows,macos"))
+        XCTAssertFalse(SteamCMClient.isMacOnlyOSList("linux"))
+        XCTAssertFalse(SteamCMClient.isMacOnlyOSList(""))
+    }
+
     // MARK: - Test Helpers
 
     private func aesEncrypt(_ data: Data, key: Data, iv: Data?, ecb: Bool) throws -> Data {

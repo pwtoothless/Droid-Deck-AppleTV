@@ -637,10 +637,11 @@ static std::string collect_tpa_assemblies(const char *bcl_dir, const char *game_
     std::string out;
     std::unordered_set<std::string> seen;
     auto is_desktop_override = [](const std::string &fname) {
-        // .NET 9 tvOS BCL ships an empty facade for System.Drawing.dll that lacks
-        // System.Drawing.Imaging.ImageFormat (used by Terraria's CaptureManager).
-        // Prefer the game's full System.Drawing.dll when present.
-        return fname == "System.Drawing.dll";
+        // .NET 9 tvOS BCL ships minimal facades for desktop assemblies that lack
+        // types Terraria uses directly (e.g. System.Drawing.Imaging.ImageFormat,
+        // WindowsBase's System.IO.FileFormatException). Prefer the game's full
+        // copy when present.
+        return fname == "System.Drawing.dll" || fname == "WindowsBase.dll";
     };
     auto scan = [&](const char *dir_path, bool is_bcl) {
         if (!dir_path || dir_path[0] == '\0') return;
